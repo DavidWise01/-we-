@@ -1,0 +1,24 @@
+{
+  "generation": 129,
+  "index": 20136,
+  "phase": "XVII",
+  "watermark": ".dlw",
+  "parent": "7ec97aa175328d2691de44c6b22862a238012d60",
+  "source_commit": "57141616db9ecd2ce1c56f35a5fe4c1bbca17e4f",
+  "source_blob": "44454e635f2afca2a74a16e6ec5356a9bc27ef7c",
+  "local_blob": "44454e635f2afca2a74a16e6ec5356a9bc27ef7c",
+  "executed": 12,
+  "confirmed": 11,
+  "gaps": 1,
+  "python": "3.13.5",
+  "limits": [
+    "noncooperating writer bypass reproduced",
+    "generic callbacks only, G125/G117 not integrated",
+    "root identity supplied by caller, stable trusted paths assumed",
+    "timeout governs acquisition not transaction duration",
+    "not atomic publication or physical power loss testing",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
