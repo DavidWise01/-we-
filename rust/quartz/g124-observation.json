@@ -1,0 +1,24 @@
+{
+  "generation": 124,
+  "index": 19416,
+  "phase": "XVI",
+  "watermark": ".dlw",
+  "parent": "d2296f2e6dbab33baa6da20f362e67376ea35574",
+  "source_commit": "abe71e4b4ea58c51806fb63b18542584479fabc0",
+  "source_blob": "eeba07f5418f4be710cf55df964551eba6afa7d5",
+  "local_blob": "eeba07f5418f4be710cf55df964551eba6afa7d5",
+  "executed": 12,
+  "guards": 11,
+  "gaps": 1,
+  "limits": [
+    "stale highwater permits omission of uncommitted marker",
+    "standalone verifier not wired to G118 issue/verify",
+    "issued schema partially validated; synthetic fixtures",
+    "cooperative locks not yet coordinated with G118 writers",
+    "8192 entries and 4096 bytes per record not stress tested",
+    "Python regex escape SyntaxWarning emitted",
+    "native Rust absent on PATH",
+    "independent custody unverified"
+  ],
+  "authority": "HOLD"
+}
