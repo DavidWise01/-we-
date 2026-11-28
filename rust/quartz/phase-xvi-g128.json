@@ -1,0 +1,82 @@
+{
+  "generation": 128,
+  "index": 19992,
+  "phase": "XVI",
+  "watermark": ".dlw",
+  "parent": "c13b8e08734f334641a173ef48f197bbd5f214e5",
+  "counts": [
+    12,
+    14,
+    12,
+    12,
+    41,
+    5,
+    6
+  ],
+  "total": 102,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "zip_integrity": 7,
+  "source_checks": [
+    {
+      "name": "g121-manifest",
+      "local": "044a2467846db38880ce36198694e63ec301d53c",
+      "remote": "044a2467846db38880ce36198694e63ec301d53c",
+      "match": true
+    },
+    {
+      "name": "g122-transition",
+      "local": "4bdb9a5b51a35f989efa5573c981e6839c6ba7a8",
+      "remote": "4bdb9a5b51a35f989efa5573c981e6839c6ba7a8",
+      "match": true
+    },
+    {
+      "name": "g123-discovery",
+      "local": "16e877a5243202ed8cb6725ffd9bd6db66e372a2",
+      "remote": "16e877a5243202ed8cb6725ffd9bd6db66e372a2",
+      "match": true
+    },
+    {
+      "name": "g124-highwater",
+      "local": "eeba07f5418f4be710cf55df964551eba6afa7d5",
+      "remote": "eeba07f5418f4be710cf55df964551eba6afa7d5",
+      "match": true
+    },
+    {
+      "name": "g125-gate",
+      "local": "0615f8000d0248ba1f19dba7bdf2f627d94fab36",
+      "remote": "0615f8000d0248ba1f19dba7bdf2f627d94fab36",
+      "match": true
+    },
+    {
+      "name": "g126-recovery",
+      "local": "efbbe38bcf42838f0a396cad3bd2f8a09ce5dd17",
+      "remote": "efbbe38bcf42838f0a396cad3bd2f8a09ce5dd17",
+      "match": true
+    }
+  ],
+  "other_local_fingerprints_unreconciled": 30,
+  "findings": [
+    "postflight raises after admission",
+    "successor published despite postflight rejection"
+  ],
+  "holds": [
+    "stale or replaced external pins",
+    "signed discovery omission",
+    "noncooperating writer bypass",
+    "atomic publication",
+    "physical power loss",
+    "native Rust execution",
+    "independent custody",
+    "live deployment"
+  ],
+  "authority": "HOLD",
+  "next": "Phase XVII atomic admission and publication isolation"
+}
