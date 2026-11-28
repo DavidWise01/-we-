@@ -1,0 +1,25 @@
+{
+  "generation": 130,
+  "index": 20280,
+  "phase": "XVII",
+  "watermark": ".dlw",
+  "parent": "7ad4ef67e83727786aefa3339bbc353aac3fad86",
+  "source_commit": "8855dbf95af149c2c4bd1d4e515ec72b87e4aae7",
+  "source_blob": "d0832ea50d5986700cac1623d36db38de1fb8930",
+  "local_blob": "d0832ea50d5986700cac1623d36db38de1fb8930",
+  "test_blob": "9cf9c511d786cc934c9a6ddb09abe228d335c970",
+  "executed": 48,
+  "inherited": 41,
+  "new_assertions": 7,
+  "limits": [
+    "cooperative lock; older writers bypass it",
+    "snapshot copies break inode alias relationships and can conservatively inflate capacity usage",
+    "128 MiB snapshot bound is not peak memory bound",
+    "source archive path not included in historical snapshot",
+    "new tests cover competing preparation not new successor publication",
+    "unsigned additions held in memory",
+    "native Rust not executed",
+    "live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
