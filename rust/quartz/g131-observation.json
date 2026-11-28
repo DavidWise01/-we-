@@ -1,0 +1,25 @@
+{
+  "generation": 131,
+  "index": 20424,
+  "phase": "XVII",
+  "watermark": ".dlw",
+  "parent": "6a8f5d1f2d574b90c3250c8d8468f4fbc07ebc59",
+  "source_commit": "c1f6b54fa6fa0a8459738d3042772723ac8dd46f",
+  "source_blob": "4b06218f1101167acb672571f4f7e7f566a45e4b",
+  "local_blob": "4b06218f1101167acb672571f4f7e7f566a45e4b",
+  "test_blob": "707efeee13fa948bfeac97bff243e74584dfc534",
+  "executed": 58,
+  "inherited": 48,
+  "new_assertions": 10,
+  "limits": [
+    "candidate pin supplied by caller; not independently signed",
+    "G130 does not return original snapshot binding, test captures base separately",
+    "no semantic replay of ledger or nonce delta in G131",
+    "lock released before future publication",
+    "no noncooperating writer protection",
+    "tests use competing candidate rather than new successor",
+    "snapshot bound not peak memory",
+    "native Rust not executed"
+  ],
+  "authority": "HOLD"
+}
