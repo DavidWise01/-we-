@@ -1,0 +1,59 @@
+{
+  "generation": 126,
+  "index": 19704,
+  "phase": "XVI",
+  "watermark": ".dlw",
+  "parent": "c710b782dada37fbfceb6db2d1d7f60ff551a8bc",
+  "source_commit": "346ce49a7493e20e000a3778ee80efd3c7a0d709",
+  "source_blob": "efbbe38bcf42838f0a396cad3bd2f8a09ce5dd17",
+  "local_blob": "efbbe38bcf42838f0a396cad3bd2f8a09ce5dd17",
+  "test_blob": "27be0c42d29437b9a7fb8729c1945183cf2df435",
+  "scenarios": [
+    {
+      "stage": "preflight",
+      "signal": 9,
+      "added": 0,
+      "records": 1,
+      "state": "PREDECESSOR_ONLY"
+    },
+    {
+      "stage": "raw",
+      "signal": 9,
+      "added": 1,
+      "records": 1,
+      "state": "UNCOMMITTED_OBJECTS"
+    },
+    {
+      "stage": "link",
+      "signal": 9,
+      "added": 2,
+      "records": 1,
+      "state": "UNCOMMITTED_OBJECTS"
+    },
+    {
+      "stage": "record",
+      "signal": 9,
+      "added": 2,
+      "records": 1,
+      "state": "UNSIGNED_SUCCESSOR_PRESENT"
+    },
+    {
+      "stage": "inventory",
+      "signal": 9,
+      "added": 2,
+      "records": 1,
+      "state": "UNSIGNED_SUCCESSOR_PRESENT"
+    }
+  ],
+  "limits": [
+    "preflight interruption occurs before invocation, not inside preflight",
+    "occupied successor classification checks existence only, not validity",
+    "read-only observer uses trusted pins but not signed discovery verification",
+    "sequential observations not atomic",
+    "test fixture removes new objects between runs; recovery observer does not delete",
+    "SIGKILL at wrapped function returns, not physical power loss",
+    "fork deprecation warning and two inherited regex warnings",
+    "native Rust and independent custody not verified"
+  ],
+  "authority": "HOLD"
+}
