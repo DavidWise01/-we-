@@ -1,0 +1,26 @@
+{
+  "generation": 125,
+  "index": 19560,
+  "phase": "XVI",
+  "watermark": ".dlw",
+  "parent": "567959b2fecef74290b82d49b7af9fdc92e5412e",
+  "source_commit": "0c0557d7eb264266921615875b4f67ac470cb373",
+  "source_blob": "0615f8000d0248ba1f19dba7bdf2f627d94fab36",
+  "local_blob": "0615f8000d0248ba1f19dba7bdf2f627d94fab36",
+  "test_blob": "4f1a3e3a76e12484f43732f11e0a0021f9d7bc23",
+  "executed": 41,
+  "inherited": 35,
+  "new_assertions": 6,
+  "python": "3.13.5",
+  "limits": [
+    "sequential preflight locks released before G117 admission; race window",
+    "post-admission snapshot may fail after writes",
+    "unsigned successor inventory; no automatic pin update",
+    "nonce records may advance but freshness is not executed",
+    "lower-level bypass and stale trust inputs remain",
+    "valid signed discovery may omit competing indexes",
+    "synthetic fixtures; two predecessor regex warnings",
+    "cargo and rustc absent from PATH; no native Rust execution"
+  ],
+  "authority": "HOLD"
+}
