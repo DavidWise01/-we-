@@ -1,0 +1,25 @@
+{
+  "generation": 127,
+  "index": 19848,
+  "phase": "XVI",
+  "watermark": ".dlw",
+  "parent": "b3c94b77f8e808144450eeb5f9380b5f321376b3",
+  "probe_commit": "df1bc9eb9094d0ad10b92eaa9c467d0b7ede2bc7",
+  "executed_harness_blob": "c3a1682b9886510b0b25c11498cdfea3ad89e030",
+  "executed": 6,
+  "guards": 4,
+  "gaps": 2,
+  "findings": [
+    "postflight raises after admission",
+    "successor published despite postflight rejection"
+  ],
+  "limits": [
+    "committed extracted probe not byte-identical to executed harness",
+    "controlled hook mutation not concurrent process race",
+    "stale commitments and nonce/index omissions not freshly rerun this turn",
+    "native Rust unavailable on PATH",
+    "no independent custody or live deployment verified",
+    "two inherited Python regex warnings"
+  ],
+  "authority": "HOLD"
+}
