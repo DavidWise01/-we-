@@ -1,0 +1,24 @@
+{
+  "generation": 138,
+  "index": 21432,
+  "phase": "XVIII",
+  "watermark": ".dlw",
+  "parent": "1e0b688042ec1caf7d3be84c9a3636830b30c942",
+  "source_commit": "9e97b6e75c32b61724017ebbf37e2559e13ce82d",
+  "source_blob": "536923b6dbb5ec580865cffe3def3e7dd88cefbf",
+  "local_blob": "536923b6dbb5ec580865cffe3def3e7dd88cefbf",
+  "test_blob": "ffcbf114854a1462f89603be126fbc87272d93d5",
+  "executed": 14,
+  "guards": 13,
+  "gaps": 1,
+  "limits": [
+    "stale predecessor accepts removal of newer addition",
+    "synthetic marker and payload fixtures; no semantic replay",
+    "unsigned transition and caller-supplied prior pin",
+    "staging cleanup incompatible with preserving all committed names",
+    "no integration with publication writers",
+    "native Rust absent on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
