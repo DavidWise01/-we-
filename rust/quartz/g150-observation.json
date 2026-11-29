@@ -1,0 +1,113 @@
+{
+  "generation": 150,
+  "index": 23160,
+  "phase": "XIX",
+  "watermark": ".dlw",
+  "parent": "6321855483bc576dcedd79e891a11f9f83696f60",
+  "source_commit": "92a31202826afe284068eb97ba7dd108b77f85da",
+  "source_blob": "ea0586ae836de9bab33f78007a4c11de2c13cc68",
+  "local_blob": "ea0586ae836de9bab33f78007a4c11de2c13cc68",
+  "test_blob": "d69b40890e2fcd401e6924491a3881354f38e5cc",
+  "scenarios": [
+    {
+      "mode": "publication",
+      "stage": "reserve",
+      "signal": 9,
+      "state": "PREDECESSOR_ONLY",
+      "journal_bytes": 0,
+      "discovery_bytes": 0,
+      "lock_reacquired": true,
+      "live_unchanged": true,
+      "original_winner_recovered": null
+    },
+    {
+      "mode": "publication",
+      "stage": "payload",
+      "signal": 9,
+      "state": "INCOMPLETE_EVIDENCE",
+      "journal_bytes": 420,
+      "discovery_bytes": 0,
+      "lock_reacquired": true,
+      "live_unchanged": true,
+      "original_winner_recovered": null
+    },
+    {
+      "mode": "publication",
+      "stage": "index",
+      "signal": 9,
+      "state": "UNSIGNED_ADDITIONS",
+      "journal_bytes": 651,
+      "discovery_bytes": 0,
+      "lock_reacquired": true,
+      "live_unchanged": true,
+      "original_winner_recovered": null
+    },
+    {
+      "mode": "publication",
+      "stage": "observe",
+      "signal": 9,
+      "state": "UNSIGNED_ADDITIONS",
+      "journal_bytes": 651,
+      "discovery_bytes": 0,
+      "lock_reacquired": true,
+      "live_unchanged": true,
+      "original_winner_recovered": null
+    },
+    {
+      "mode": "competition",
+      "stage": "reserve",
+      "signal": 9,
+      "state": "PREDECESSOR_ONLY",
+      "journal_bytes": 651,
+      "discovery_bytes": 0,
+      "lock_reacquired": true,
+      "live_unchanged": true,
+      "original_winner_recovered": true
+    },
+    {
+      "mode": "competition",
+      "stage": "payload",
+      "signal": 9,
+      "state": "INCOMPLETE_EVIDENCE",
+      "journal_bytes": 651,
+      "discovery_bytes": 420,
+      "lock_reacquired": true,
+      "live_unchanged": true,
+      "original_winner_recovered": true
+    },
+    {
+      "mode": "competition",
+      "stage": "index",
+      "signal": 9,
+      "state": "UNSIGNED_ADDITIONS",
+      "journal_bytes": 651,
+      "discovery_bytes": 846,
+      "lock_reacquired": true,
+      "live_unchanged": true,
+      "original_winner_recovered": true
+    },
+    {
+      "mode": "competition",
+      "stage": "observe",
+      "signal": 9,
+      "state": "UNSIGNED_ADDITIONS",
+      "journal_bytes": 651,
+      "discovery_bytes": 846,
+      "lock_reacquired": true,
+      "live_unchanged": true,
+      "original_winner_recovered": true
+    }
+  ],
+  "limits": [
+    "synthetic fixtures",
+    "process termination before or after complete put operations; not physical power loss",
+    "sequential observer without shared lock",
+    "unsigned successor not persisted so final two boundaries indistinguishable",
+    "resource accounting logical bytes only, not signed budget enforcement",
+    "caller retained trust inputs",
+    "inherited regex warnings and fork deprecation warning",
+    "native Rust not executed",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
