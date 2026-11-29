@@ -1,0 +1,30 @@
+{
+  "generation": 164,
+  "index": 25176,
+  "phase": "XXI",
+  "watermark": ".dlw",
+  "parent": "08b44dc979f337d19e1766502b3c61b4fc002e04",
+  "source_commit": "16ebb23838e21d62f5b6515f289a84c39e42ac50",
+  "source_blob": "db7d1b03b4151b9286f938f21b2ac76b3c4610fe",
+  "local_blob": "db7d1b03b4151b9286f938f21b2ac76b3c4610fe",
+  "test_blob": "ed777d809c9fe630265a7c0616f954d634f65588",
+  "executed": 14,
+  "guards": 13,
+  "gaps": 1,
+  "findings": [
+    "stale inventory pin accepts historical rollback"
+  ],
+  "limits": [
+    "inventory fingerprint unsigned and caller retained",
+    "individual receipt pins derived from stored observation; no external historical pin registry",
+    "issued observations not signed",
+    "fixed key pair across scan",
+    "single-row synthetic fixture, capacity ceiling not stress tested",
+    "no monotonic transition enforcement yet",
+    "legacy interfaces unchanged",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
