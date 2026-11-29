@@ -1,0 +1,27 @@
+{
+  "generation": 145,
+  "index": 22440,
+  "phase": "XIX",
+  "watermark": ".dlw",
+  "parent": "378e9c2be67147f915bc3b0b8a556a55aaf479fb",
+  "source_commit": "4a5dbf1757f3e98e2cb62abdd3c5bfc2d1782c19",
+  "source_blob": "b5aa1c0c77766c409a371fced083d93b10ef1373",
+  "local_blob": "b5aa1c0c77766c409a371fced083d93b10ef1373",
+  "test_blob": "6f7ada48388478ad146addf33655b0f4771edfc8",
+  "executed": 16,
+  "guards": 15,
+  "gaps": 1,
+  "findings": [
+    "stale minimum and pin permit rollback"
+  ],
+  "limits": [
+    "caller supplied minimum and pin, no independent custody",
+    "predecessor field signed but ancestry not traversed",
+    "no monotonic successor enforcement yet",
+    "non-atomic sequential inventory observations",
+    "synthetic candidates and empty live surfaces",
+    "native Rust not executed",
+    "two inherited regex warnings"
+  ],
+  "authority": "HOLD"
+}
