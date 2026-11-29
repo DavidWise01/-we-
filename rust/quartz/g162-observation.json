@@ -1,0 +1,29 @@
+{
+  "generation": 162,
+  "index": 24888,
+  "phase": "XXI",
+  "watermark": ".dlw",
+  "parent": "a57b5ba10361f8a76bd54564b0f568e8ca7094d5",
+  "source_commit": "616eed1874d7d673259df8aa49f9141bf743e1e7",
+  "source_blob": "42c10b9f62caa4fc29cfd0957fbaae4a89b57ff8",
+  "local_blob": "42c10b9f62caa4fc29cfd0957fbaae4a89b57ff8",
+  "test_blob": "4f6755b52da10f277da228367ba7affff52ecca6",
+  "executed": 12,
+  "guards": 11,
+  "gaps": 1,
+  "findings": [
+    "replacement trusted constitution pin at issuance accepted"
+  ],
+  "limits": [
+    "separate challenges162 table; no legacy migration or legacy API enforcement",
+    "caller supplied constitution trust anchors and minimum",
+    "rotation succession tested separately, not enforced inside admission",
+    "receipt inspection still unauthenticated",
+    "external database rollback not prevented",
+    "synthetic keys and empty evidence roots",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
