@@ -1,0 +1,28 @@
+{
+  "generation": 159,
+  "index": 24456,
+  "phase": "XX",
+  "watermark": ".dlw",
+  "parent": "296f289533c00ef763e1284259376272be7dc26a",
+  "source_commit": "a40098253abf1988a9b16d2f0512d8b11dbc11f0",
+  "source_blob": "1fc7b111f5fb8f9a3805d5027796aed9f491c835",
+  "local_blob": "1fc7b111f5fb8f9a3805d5027796aed9f491c835",
+  "executed": 12,
+  "guards": 8,
+  "gap_assertions": 4,
+  "findings": [
+    "inspection returns forged nested authority",
+    "database rollback restores issued challenge and permits replay",
+    "replacement caller roster accepted"
+  ],
+  "limits": [
+    "disposable SQLite fixture, closed database snapshot restored",
+    "no concurrent attacker",
+    "no fork deletion experiment in this harness",
+    "empty external evidence roots",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
