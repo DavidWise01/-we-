@@ -1,0 +1,29 @@
+{
+  "generation": 171,
+  "index": 26184,
+  "phase": "XXII",
+  "watermark": ".dlw",
+  "parent": "e9fc346cb89701b8318e5fe5f054d5e4288b9a6f",
+  "source_commit": "d706f3ddac248be48d71cd43b3c2f0e897620963",
+  "source_blob": "6fdd8e52d68f43a7c07618da451ea0eac88c01a0",
+  "local_blob": "6fdd8e52d68f43a7c07618da451ea0eac88c01a0",
+  "test_blob": "a91220e0bed455b7d7fdc949ec8414e26261b59f",
+  "executed": 14,
+  "guards": 13,
+  "gaps": 1,
+  "findings": [
+    "external fork record deletion concealed without independently retained inventory commitment"
+  ],
+  "limits": [
+    "historical signed manifest claims only, not live receipt reauthentication for competing branches",
+    "caller supplied key and ledger",
+    "one-hop ancestry",
+    "SQLite external deletion not prevented",
+    "capacity not stress tested",
+    "sequential generated-key fixtures",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
