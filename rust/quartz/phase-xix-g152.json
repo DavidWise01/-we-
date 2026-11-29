@@ -1,0 +1,97 @@
+{
+  "generation": 152,
+  "index": 23448,
+  "phase": "XIX",
+  "watermark": ".dlw",
+  "parent": "0fe56868a76ad349782b7b0eee264ac96aef5e30",
+  "counts": [
+    16,
+    15,
+    11,
+    12,
+    13,
+    8,
+    15
+  ],
+  "total": 90,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "zip_integrity": 7,
+  "source_checks": [
+    {
+      "name": "g145-highwater.py",
+      "local": "b5aa1c0c77766c409a371fced083d93b10ef1373",
+      "remote": "b5aa1c0c77766c409a371fced083d93b10ef1373",
+      "match": true
+    },
+    {
+      "name": "g146-successor.py",
+      "local": "d41ac5cd78e5e4ee423d72f37118fcb4b6669927",
+      "remote": "d41ac5cd78e5e4ee423d72f37118fcb4b6669927",
+      "match": true
+    },
+    {
+      "name": "g147-reconcile.py",
+      "local": "85df4d65b0982db1f0db5fe2522a95c237b88e64",
+      "remote": "85df4d65b0982db1f0db5fe2522a95c237b88e64",
+      "match": true
+    },
+    {
+      "name": "g148-boundary.py",
+      "local": "9365576084e1fb73592b28dd6390692650c7c20c",
+      "remote": "9365576084e1fb73592b28dd6390692650c7c20c",
+      "match": true
+    },
+    {
+      "name": "g149-budget.py",
+      "local": "b6d504b900c37f9511015cdce95eab54bce049f5",
+      "remote": "b6d504b900c37f9511015cdce95eab54bce049f5",
+      "match": true
+    },
+    {
+      "name": "g150-recovery.py",
+      "local": "ea0586ae836de9bab33f78007a4c11de2c13cc68",
+      "remote": "ea0586ae836de9bab33f78007a4c11de2c13cc68",
+      "match": true
+    },
+    {
+      "name": "g151-test.py",
+      "local": "ed8fa68d5fd3c371cacedb95a96a883b5844150f",
+      "remote": "ed8fa68d5fd3c371cacedb95a96a883b5844150f",
+      "match": true
+    }
+  ],
+  "distinct_local_python_filename_blob_pairs": 69,
+  "findings": [
+    "unsigned resource capacity expansion",
+    "rollback using stale trust anchors",
+    "legacy writer bypass of authenticated preflight",
+    "alternate signed successor from stale predecessor"
+  ],
+  "holds": [
+    "native Rust execution",
+    "physical power loss",
+    "independent custody",
+    "live deployment",
+    "mandatory writer enforcement",
+    "semantic replay"
+  ],
+  "authority": "HOLD",
+  "next": [
+    "G153 authenticated resource policy",
+    "G154 policy-bound admission",
+    "G155 persistent fork evidence",
+    "G156 authenticated checkpoint highwater store",
+    "G157 witness freshness and independence qualification",
+    "G158 interrupted policy and checkpoint recovery",
+    "G159 adversarial temporal custody qualification",
+    "G160 policy and witness freeze"
+  ]
+}
