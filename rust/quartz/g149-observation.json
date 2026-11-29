@@ -1,0 +1,25 @@
+{
+  "generation": 149,
+  "index": 23016,
+  "phase": "XIX",
+  "watermark": ".dlw",
+  "parent": "0194d5996cc5204f2a9ade7a455dacfb0960b69d",
+  "source_commit": "b50360e52dad580b33aa773b89c84a5d80a0674e",
+  "source_blob": "b6d504b900c37f9511015cdce95eab54bce049f5",
+  "local_blob": "b6d504b900c37f9511015cdce95eab54bce049f5",
+  "test_blob": "919604f710e51288ccfa3664358f234bed98bf26",
+  "executed": 13,
+  "publication_bytes": 651,
+  "competing_bytes": 846,
+  "limits": [
+    "per-store caller supplied unsigned logical byte and entry limits",
+    "temporary staging overhead and physical allocation not counted",
+    "no full-size stress test",
+    "legacy writer bypass and postflight failure remain",
+    "synthetic fixtures",
+    "two inherited regex warnings",
+    "native Rust not executed",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
