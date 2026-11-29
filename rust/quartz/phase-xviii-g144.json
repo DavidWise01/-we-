@@ -1,0 +1,96 @@
+{
+  "generation": 144,
+  "index": 22296,
+  "phase": "XVIII",
+  "watermark": ".dlw",
+  "parent": "1e4401111142ea80b56c5dbdbc2de2a73a2d6ba4",
+  "counts": [
+    13,
+    14,
+    13,
+    12,
+    12,
+    4,
+    12
+  ],
+  "total": 80,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "zip_integrity": 7,
+  "source_checks": [
+    {
+      "name": "g137-inventory.py",
+      "local": "703e8d0566212e5d12776b62a222d1a6cd13973a",
+      "remote": "703e8d0566212e5d12776b62a222d1a6cd13973a",
+      "match": true
+    },
+    {
+      "name": "g138-continuity.py",
+      "local": "536923b6dbb5ec580865cffe3def3e7dd88cefbf",
+      "remote": "536923b6dbb5ec580865cffe3def3e7dd88cefbf",
+      "match": true
+    },
+    {
+      "name": "g139-retain.py",
+      "local": "1bc7ab0cb84d0bfa98077a12b5805dfd8afacf00",
+      "remote": "1bc7ab0cb84d0bfa98077a12b5805dfd8afacf00",
+      "match": true
+    },
+    {
+      "name": "g140-discovery.py",
+      "local": "041cf64888e8dacb018d1189899ac95a9068906e",
+      "remote": "041cf64888e8dacb018d1189899ac95a9068906e",
+      "match": true
+    },
+    {
+      "name": "g141-gate.py",
+      "local": "2e8f523fb77b17d4ec80d4d03e27494a460e0be8",
+      "remote": "2e8f523fb77b17d4ec80d4d03e27494a460e0be8",
+      "match": true
+    },
+    {
+      "name": "g142-recovery.py",
+      "local": "236c401ec49c7d4a6d21c43b2c17e78b03e4d5ed",
+      "remote": "236c401ec49c7d4a6d21c43b2c17e78b03e4d5ed",
+      "match": true
+    },
+    {
+      "name": "g143-test.py",
+      "local": "608ab91f81e6bcc98423c2a825b393671ef7c821",
+      "remote": "608ab91f81e6bcc98423c2a825b393671ef7c821",
+      "match": true
+    }
+  ],
+  "distinct_local_fingerprints": 57,
+  "findings": [
+    "direct retention bypasses outer lock",
+    "signed orphan inventory permits identical-winner admission",
+    "stale commitment misses removed competitor"
+  ],
+  "holds": [
+    "native Rust execution",
+    "physical power loss",
+    "independent custody",
+    "live deployment",
+    "semantic replay",
+    "mandatory writer enforcement"
+  ],
+  "authority": "HOLD",
+  "next": [
+    "G145 authenticated temporal highwater",
+    "G146 monotonic successor verification",
+    "G147 mandatory orphan reconciliation",
+    "G148 unified writer boundary",
+    "G149 bounded custody admission",
+    "G150 interrupted highwater recovery",
+    "G151 adversarial highwater qualification",
+    "G152 temporal custody freeze"
+  ]
+}
