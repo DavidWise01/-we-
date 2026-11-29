@@ -1,0 +1,29 @@
+{
+  "generation": 155,
+  "index": 23880,
+  "phase": "XX",
+  "watermark": ".dlw",
+  "parent": "ebba1c46b6be00eae0b0878e49d629dbba5d59bd",
+  "source_commit": "74d7274a9c69565b05e2fd967028962c5176105b",
+  "source_blob": "e2c19c50b898d980b318e5797c73da5b7895bee7",
+  "local_blob": "e2c19c50b898d980b318e5797c73da5b7895bee7",
+  "test_blob": "b4cd754b6b5320d540c3239cf6c6d7d9b8bf5048",
+  "executed": 13,
+  "guards": 12,
+  "gaps": 1,
+  "findings": [
+    "deleted fork history undetected without external inventory pin"
+  ],
+  "limits": [
+    "policy forks only, not temporal checkpoint forks",
+    "caller supplied key and ledger",
+    "cooperative locking, sequential tests",
+    "direct final filename write can leave partial record after interruption",
+    "no independently anchored inventory",
+    "fixed synthetic signing key",
+    "one regex SyntaxWarning",
+    "native Rust not executed",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
