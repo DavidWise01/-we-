@@ -1,0 +1,29 @@
+{
+  "generation": 148,
+  "index": 22872,
+  "phase": "XIX",
+  "watermark": ".dlw",
+  "parent": "384372611bf59803f2f45f45e1dd4cd8946d9095",
+  "source_commit": "43d995aa36a8cf418957b41791f276218cf143ee",
+  "source_blob": "9365576084e1fb73592b28dd6390692650c7c20c",
+  "local_blob": "9365576084e1fb73592b28dd6390692650c7c20c",
+  "test_blob": "eb52f80a8c7d086851d9ef672e962888572e0fc4",
+  "executed": 12,
+  "guards": 11,
+  "gaps": 1,
+  "findings": [
+    "legacy writer outside held lock bypasses signed preflight"
+  ],
+  "limits": [
+    "same-process lock contention test, not simultaneous independent writer processes",
+    "cooperative same lock root only",
+    "successor unsigned; repeated no-change requests can propose same generation",
+    "postflight failure may follow writes",
+    "aggregate capacity not preflighted",
+    "caller-supplied trust anchors",
+    "synthetic fixtures with empty live surfaces",
+    "two inherited regex warnings",
+    "native Rust and independent custody not verified"
+  ],
+  "authority": "HOLD"
+}
