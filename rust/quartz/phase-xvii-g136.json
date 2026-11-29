@@ -1,0 +1,97 @@
+{
+  "generation": 136,
+  "index": 21144,
+  "phase": "XVII",
+  "watermark": ".dlw",
+  "parent": "0264207b39026231cf1d9caab1dbea88e75e14bf",
+  "counts": [
+    12,
+    48,
+    58,
+    68,
+    5,
+    6,
+    12
+  ],
+  "total": 209,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "zip_integrity": 7,
+  "source_checks": [
+    {
+      "name": "g129-lock.py",
+      "local": "44454e635f2afca2a74a16e6ec5356a9bc27ef7c",
+      "remote": "44454e635f2afca2a74a16e6ec5356a9bc27ef7c",
+      "match": true
+    },
+    {
+      "name": "g130-prepare.py",
+      "local": "d0832ea50d5986700cac1623d36db38de1fb8930",
+      "remote": "d0832ea50d5986700cac1623d36db38de1fb8930",
+      "match": true
+    },
+    {
+      "name": "g131-reconcile.py",
+      "local": "4b06218f1101167acb672571f4f7e7f566a45e4b",
+      "remote": "4b06218f1101167acb672571f4f7e7f566a45e4b",
+      "match": true
+    },
+    {
+      "name": "g132-publish.py",
+      "local": "683991e173c7e5e9cd1eb461ffd337b16ba03ade",
+      "remote": "683991e173c7e5e9cd1eb461ffd337b16ba03ade",
+      "match": true
+    },
+    {
+      "name": "g133-recovery.py",
+      "local": "1da538ae74aef5e521f6983be530ca2a5e97e47f",
+      "remote": "1da538ae74aef5e521f6983be530ca2a5e97e47f",
+      "match": true
+    },
+    {
+      "name": "g134-test.py",
+      "local": "058ef6bb2e27403159ee40454f54fb4752ddc9fb",
+      "remote": "058ef6bb2e27403159ee40454f54fb4752ddc9fb",
+      "match": true
+    },
+    {
+      "name": "g135-test.py",
+      "local": "3873060c43efb780c8a8b3a1932a57792010c09d",
+      "remote": "3873060c43efb780c8a8b3a1932a57792010c09d",
+      "match": true
+    }
+  ],
+  "distinct_local_fingerprints": 44,
+  "findings": [
+    "losing candidate not retained",
+    "noncooperating mutation bypasses lock",
+    "deleted marker permits replacement publication",
+    "replacement pin accepts competing candidate"
+  ],
+  "holds": [
+    "physical power loss",
+    "native Rust execution",
+    "independent custody",
+    "live deployment",
+    "live ledger adoption",
+    "aggregate journal budget"
+  ],
+  "authority": "HOLD",
+  "next": [
+    "G137 externally pinned publication inventory",
+    "G138 append-only publication continuity",
+    "G139 competing candidate retention",
+    "G140 signed contradiction discovery",
+    "G141 unified publication custody gate",
+    "G142 interrupted custody recovery",
+    "G143 adversarial continuity qualification",
+    "G144 publication custody freeze"
+  ]
+}
