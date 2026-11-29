@@ -1,0 +1,28 @@
+{
+  "generation": 143,
+  "index": 22152,
+  "phase": "XVIII",
+  "watermark": ".dlw",
+  "parent": "df317259a3a0e393028f979c38e22e9091f89561",
+  "source_commit": "0a2ea38b75742254a84e54a6dc49fcff1c00d96f",
+  "source_blob": "608ab91f81e6bcc98423c2a825b393671ef7c821",
+  "local_blob": "608ab91f81e6bcc98423c2a825b393671ef7c821",
+  "executed": 12,
+  "guards": 9,
+  "gaps": 3,
+  "findings": [
+    "direct retention bypasses outer lock",
+    "signed orphan inventory permits identical-winner admission",
+    "stale commitment misses removed competitor"
+  ],
+  "limits": [
+    "controlled same-process disposable fixture mutations, not concurrent adversarial processes",
+    "synthetic candidates and empty live surfaces",
+    "no corrective modifications to frozen predecessors",
+    "orphan admission tested only for identical winner",
+    "two inherited regex warnings",
+    "cargo and rustc unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
