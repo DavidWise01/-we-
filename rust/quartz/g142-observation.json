@@ -1,0 +1,62 @@
+{
+  "generation": 142,
+  "index": 22008,
+  "phase": "XVIII",
+  "watermark": ".dlw",
+  "parent": "48311458ccb42d31c23b6dea6912f37d2713993a",
+  "source_commit": "a2b903cacb3448ab805bdeece2244bea9efe1996",
+  "source_blob": "236c401ec49c7d4a6d21c43b2c17e78b03e4d5ed",
+  "local_blob": "236c401ec49c7d4a6d21c43b2c17e78b03e4d5ed",
+  "test_blob": "aa0828ca60403429cc7b7e5cfe0b2cda8a83a2a9",
+  "scenarios": [
+    {
+      "stage": "before",
+      "signal": 9,
+      "added": 0,
+      "state": "PREDECESSOR_ONLY",
+      "winner_recovered": true,
+      "live_unchanged": true,
+      "locks_reacquired": true
+    },
+    {
+      "stage": ".payload",
+      "signal": 9,
+      "added": 1,
+      "state": "PAYLOAD_ONLY",
+      "winner_recovered": true,
+      "live_unchanged": true,
+      "locks_reacquired": true
+    },
+    {
+      "stage": ".index",
+      "signal": 9,
+      "added": 2,
+      "state": "UNCOMMITTED_ADDITIONS",
+      "winner_recovered": true,
+      "live_unchanged": true,
+      "locks_reacquired": true
+    },
+    {
+      "stage": "after",
+      "signal": 9,
+      "added": 2,
+      "state": "UNCOMMITTED_ADDITIONS",
+      "winner_recovered": true,
+      "live_unchanged": true,
+      "locks_reacquired": true
+    }
+  ],
+  "limits": [
+    "synthetic candidates and empty live surfaces",
+    "termination after completed put calls, not within file synchronization or linking",
+    "no physical power loss qualification",
+    "sequential recovery without unified lock",
+    "signed prior supplied by caller",
+    "staging files rejected by inherited discovery",
+    "winner recovery separately tested, not performed by observer",
+    "no semantic replay or independent custody",
+    "two inherited regex warnings",
+    "native Rust not executed"
+  ],
+  "authority": "HOLD"
+}
