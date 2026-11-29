@@ -1,0 +1,27 @@
+{
+  "generation": 165,
+  "index": 25320,
+  "phase": "XXI",
+  "watermark": ".dlw",
+  "parent": "a4a7f9fe60ea328c03d74711d87203e4913a344c",
+  "source_commit": "6519e8f043f6d730e1bcdc1a31c9d9f2d603fbc9",
+  "source_blob": "e22a1b2e682bd5510e4b6c8b6c94def627838f6c",
+  "local_blob": "e22a1b2e682bd5510e4b6c8b6c94def627838f6c",
+  "test_blob": "48078271d6c67dbffa742efaa471eb90e1cb6bc7",
+  "executed": 14,
+  "guards": 13,
+  "gaps": 1,
+  "findings": [
+    "stale signed anchor accepts earlier state"
+  ],
+  "limits": [
+    "new rows may already be consumed between snapshots",
+    "receipt replacement not separately exercised",
+    "caller retained anchor and key",
+    "no persistent independent highwater",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
