@@ -1,0 +1,29 @@
+{
+  "generation": 139,
+  "index": 21576,
+  "phase": "XVIII",
+  "watermark": ".dlw",
+  "parent": "c50a62c0b3598c08359bafa30db21f3b433899f3",
+  "source_commit": "2dbd56c5031cd319932085a5462670f2b913be18",
+  "source_blob": "1bc7ab0cb84d0bfa98077a12b5805dfd8afacf00",
+  "local_blob": "1bc7ab0cb84d0bfa98077a12b5805dfd8afacf00",
+  "test_blob": "cd4af16ed36c7f4c7fde5d043cd9e4c08592c85f",
+  "executed": 13,
+  "guards": 12,
+  "gaps": 1,
+  "findings": [
+    "deleted index not independently detected; retry recreates it"
+  ],
+  "limits": [
+    "explicit retention call, not automatically invoked on G132 rejection",
+    "separate evidence store not covered by G137/G138 journal inventory",
+    "payload and index publication not atomic",
+    "no aggregate retention capacity",
+    "synthetic single-object candidates; no semantic replay",
+    "caller supplied winner and candidate pins",
+    "cooperative locking only",
+    "native Rust unavailable on PATH",
+    "two inherited regex warnings"
+  ],
+  "authority": "HOLD"
+}
