@@ -1,0 +1,99 @@
+{
+  "generation": 134,
+  "index": 20856,
+  "phase": "XVII",
+  "watermark": ".dlw",
+  "parent": "10cd24de8b623368578687a40cb9ff4a5aa6168f",
+  "source_commit": "900ef17abea764d9ca62fa03e56272386ac9ff3c",
+  "source_blob": "058ef6bb2e27403159ee40454f54fb4752ddc9fb",
+  "local_blob": "058ef6bb2e27403159ee40454f54fb4752ddc9fb",
+  "scenarios": [
+    {
+      "mode": "identical",
+      "writers": 2,
+      "winner": 1,
+      "published": 1,
+      "occupied": 1,
+      "markers": 1,
+      "payloads": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true,
+      "authority": "HOLD"
+    },
+    {
+      "mode": "divergent",
+      "writers": 2,
+      "winner": 1,
+      "published": 1,
+      "occupied": 1,
+      "markers": 1,
+      "payloads": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true,
+      "authority": "HOLD"
+    },
+    {
+      "mode": "identical",
+      "writers": 4,
+      "winner": 3,
+      "published": 1,
+      "occupied": 3,
+      "markers": 1,
+      "payloads": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true,
+      "authority": "HOLD"
+    },
+    {
+      "mode": "divergent",
+      "writers": 4,
+      "winner": 3,
+      "published": 1,
+      "occupied": 3,
+      "markers": 1,
+      "payloads": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true,
+      "authority": "HOLD"
+    },
+    {
+      "mode": "identical",
+      "writers": 8,
+      "winner": 4,
+      "published": 1,
+      "occupied": 7,
+      "markers": 1,
+      "payloads": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true,
+      "authority": "HOLD"
+    },
+    {
+      "mode": "divergent",
+      "writers": 8,
+      "winner": 1,
+      "published": 1,
+      "occupied": 7,
+      "markers": 1,
+      "payloads": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true,
+      "authority": "HOLD"
+    }
+  ],
+  "processes": 28,
+  "published": 6,
+  "occupied": 22,
+  "limits": [
+    "one trial per candidate type and writer count",
+    "synthetic empty live surfaces and one-object candidates",
+    "same cooperative lock root",
+    "losing divergent payloads not retained by G132 occupied-slot rejection",
+    "no noncooperating writer protection or fairness proof",
+    "no simultaneous SIGKILL contention test",
+    "no native Rust execution",
+    "inherited regex warnings",
+    "no independent custody or live deployment verification"
+  ],
+  "authority": "HOLD"
+}
