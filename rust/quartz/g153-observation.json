@@ -1,0 +1,27 @@
+{
+  "generation": 153,
+  "index": 23592,
+  "phase": "XX",
+  "watermark": ".dlw",
+  "parent": "e1b07ae69e21ea5d11d656ab173766bec093da77",
+  "source_commit": "b67ad062d1e4256e2ecc8a484db890dace2cdc9d",
+  "source_blob": "2373dbb8736ee53c170ef131195a8ef654d2b3d1",
+  "local_blob": "2373dbb8736ee53c170ef131195a8ef654d2b3d1",
+  "test_blob": "1f840282910109247b8e4050c990518198c69d22",
+  "executed": 16,
+  "guards": 15,
+  "gaps": 1,
+  "findings": [
+    "stale anchor permits alternate signed policy successor"
+  ],
+  "limits": [
+    "fixed test key, not production key",
+    "caller supplied trust anchors",
+    "policy validation only, G149 admission integration pending",
+    "one hop succession",
+    "no persistent highwater",
+    "native Rust unavailable on PATH",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
