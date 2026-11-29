@@ -1,0 +1,28 @@
+{
+  "generation": 156,
+  "index": 24024,
+  "phase": "XX",
+  "watermark": ".dlw",
+  "parent": "a01098f2cc739baee71063c9e8ce74fb366224aa",
+  "source_commit": "f7880d3cf7445d1ec6874ab4df7919e80bed2c0e",
+  "source_blob": "0d909bec31da3980bec66650a107f2fad198b5a3",
+  "local_blob": "0d909bec31da3980bec66650a107f2fad198b5a3",
+  "test_blob": "2883e0ee4a1595905d35ce4991a3c2967ed1669e",
+  "executed": 15,
+  "guards": 14,
+  "gaps": 1,
+  "findings": [
+    "stale joint anchor conceals deletion"
+  ],
+  "limits": [
+    "joint envelope is verified but not persistently stored by G156",
+    "sequential observations across separate roots",
+    "component keys and minimum generations caller supplied",
+    "joint succession does not enforce temporal or policy component succession",
+    "empty journal/store fixtures and one generated test key",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
