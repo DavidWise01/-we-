@@ -1,0 +1,27 @@
+{
+  "generation": 172,
+  "index": 26328,
+  "phase": "XXII",
+  "watermark": ".dlw",
+  "source_commit": "fcf04a31668868e8cc95e3a8582eb7a8226b0dbc",
+  "source_blob": "5209dfd328b35b8a6d10ad12ff9234a405e3979b",
+  "local_blob": "5209dfd328b35b8a6d10ad12ff9234a405e3979b",
+  "test_blob": "29a54ded1ffbe90d2ebf15b1c8c9685eb478c04d",
+  "executed": 14,
+  "guards": 13,
+  "gaps": 1,
+  "findings": [
+    "stale constitution accepts deletion"
+  ],
+  "limits": [
+    "fixed receipt identity across constitutional succession",
+    "sequential separate database observations",
+    "caller supplied anchors",
+    "no dedicated persistent constitution journal",
+    "fork records authenticated but common predecessor not proven member of selected highwater chain",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
