@@ -1,0 +1,29 @@
+{
+  "generation": 140,
+  "index": 21720,
+  "phase": "XVIII",
+  "watermark": ".dlw",
+  "parent": "5ecb1d71d1e148ddb4f6dbfb6301cd2ea7fd6427",
+  "source_commit": "e8e308bf4097861ee356d0f71208b5a0a01a56bc",
+  "source_blob": "041cf64888e8dacb018d1189899ac95a9068906e",
+  "local_blob": "041cf64888e8dacb018d1189899ac95a9068906e",
+  "test_blob": "81fd8eaeca599e70acf514309feddfb55be171da",
+  "executed": 12,
+  "guards": 11,
+  "gaps": 1,
+  "findings": [
+    "stale pin misses later deleted competitor"
+  ],
+  "limits": [
+    "snapshot enumeration not protected by shared transaction lock",
+    "payload bytes checked by address, not semantic replay or candidate commitment recomputation",
+    "winning marker hash and slot checked, not full winning payload recovery",
+    "unindexed payloads included but not rejected",
+    "caller-supplied signing key and pin; no independent custody",
+    "capacity not stress tested; Path.iterdir may preallocate names",
+    "staging entries rejected",
+    "two inherited regex warnings",
+    "native Rust not executed"
+  ],
+  "authority": "HOLD"
+}
