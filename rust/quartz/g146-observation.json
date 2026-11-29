@@ -1,0 +1,28 @@
+{
+  "generation": 146,
+  "index": 22584,
+  "phase": "XIX",
+  "watermark": ".dlw",
+  "parent": "c88e9ed5a4e9a4bab12c8f4c6afe2640d1706f81",
+  "source_commit": "7ac2ad2623aa2d5082757fbd7719f3a23dd10225",
+  "source_blob": "d41ac5cd78e5e4ee423d72f37118fcb4b6669927",
+  "local_blob": "d41ac5cd78e5e4ee423d72f37118fcb4b6669927",
+  "test_blob": "30da38a101ae6172bfc64755b65a79cd58ad2809",
+  "executed": 15,
+  "guards": 14,
+  "gaps": 1,
+  "findings": [
+    "stale predecessor permits alternate branch"
+  ],
+  "limits": [
+    "caller-supplied minimum and predecessor fingerprint",
+    "one-hop verification, not full ancestry traversal",
+    "prior discovery manifest trusted by signed digest, not independently schema validated",
+    "sequential snapshots without unified lock",
+    "synthetic candidates; historical journal omission not separately exercised in new harness",
+    "two inherited regex warnings",
+    "native Rust not executed",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
