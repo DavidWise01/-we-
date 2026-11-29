@@ -1,0 +1,49 @@
+{
+  "generation": 166,
+  "index": 25464,
+  "phase": "XXI",
+  "watermark": ".dlw",
+  "parent": "077193a76ba084dcf0ff303eb4b20dd2c994733b",
+  "source_commit": "a0465bdd3678392ce5c32baefa0f7cb1dfaa87ea",
+  "source_blob": "575df82d3ba92f33703764e61ff8dbd9b9e1ead2",
+  "local_blob": "575df82d3ba92f33703764e61ff8dbd9b9e1ead2",
+  "test_blob": "28850b0dbb68b08475da61aecbae870d160b1435",
+  "scenarios": [
+    {
+      "stage": "before",
+      "recovered": 0,
+      "replay_rejected": true,
+      "predecessor_retained": true
+    },
+    {
+      "stage": "verified",
+      "recovered": 0,
+      "replay_rejected": true,
+      "predecessor_retained": true
+    },
+    {
+      "stage": "inserted",
+      "recovered": 0,
+      "replay_rejected": true,
+      "predecessor_retained": true
+    },
+    {
+      "stage": "committed",
+      "recovered": 1,
+      "replay_rejected": true,
+      "predecessor_retained": true
+    }
+  ],
+  "limits": [
+    "separate receipt and highwater databases not jointly atomic",
+    "caller retained genesis and minimum",
+    "external database truncation or replacement not prevented",
+    "recovery verifies historical manifests, not live receipts",
+    "no independent latest fingerprint",
+    "record bounds not stress tested",
+    "three inherited regex warnings and fork deprecation warning",
+    "native Rust unavailable on PATH",
+    "physical power loss and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
