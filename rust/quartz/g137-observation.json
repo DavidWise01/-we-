@@ -1,0 +1,25 @@
+{
+  "generation": 137,
+  "index": 21288,
+  "phase": "XVIII",
+  "watermark": ".dlw",
+  "parent": "d06968fdcbf59c192cd8261552d59d8387f47803",
+  "source_commit": "8c8ce00de71b3a6123b541f404bc74eac06af1ae",
+  "source_blob": "703e8d0566212e5d12776b62a222d1a6cd13973a",
+  "local_blob": "703e8d0566212e5d12776b62a222d1a6cd13973a",
+  "test_blob": "706bd9a0dd0514be5dfea09c22a3fd6c54280d1d",
+  "executed": 13,
+  "guards": 12,
+  "gaps": 1,
+  "limits": [
+    "replacement trusted pin accepts changed inventory",
+    "caller supplies ledger identifier and pin; no independent custody",
+    "journal shared lock not coordinated with G132 transaction lock",
+    "no semantic payload replay or ledger binding verification inside payload",
+    "temporary staging included in exact snapshot; cleanup changes pin",
+    "bounds not stress tested",
+    "native Rust absent on PATH",
+    "two inherited regex warnings"
+  ],
+  "authority": "HOLD"
+}
