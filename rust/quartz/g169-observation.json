@@ -1,0 +1,27 @@
+{
+  "generation": 169,
+  "index": 25896,
+  "phase": "XXII",
+  "watermark": ".dlw",
+  "parent": "32854581f21c3c4f4724b0719251fa993bd5468e",
+  "source_commit": "6d53fc47e23d9b3e1ca3dc36294770d2fda04458",
+  "source_blob": "1ad743487810fb029f6a69a6db390d5932b14dc2",
+  "local_blob": "1ad743487810fb029f6a69a6db390d5932b14dc2",
+  "test_blob": "3accdb5451bb58e11e679051be2626ddffa36981",
+  "executed": 14,
+  "guards": 13,
+  "gaps": 1,
+  "findings": [
+    "coordinated rollback with stale exact tuple accepted"
+  ],
+  "limits": [
+    "caller supplied exact identity and verification keys",
+    "sequential separate database snapshots, no joint atomicity",
+    "historical reconciliation does not establish live receipt consistency",
+    "disposable SQLite fixtures and generated keys",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
