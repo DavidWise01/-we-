@@ -1,0 +1,62 @@
+{
+  "generation": 133,
+  "index": 20712,
+  "phase": "XVII",
+  "watermark": ".dlw",
+  "parent": "8734f9f6766afbed55a89e3ba6ff4d314ae587dd",
+  "source_commit": "b89235c4cc21f981e47f789d2e98743363a0b806",
+  "source_blob": "1da538ae74aef5e521f6983be530ca2a5e97e47f",
+  "local_blob": "1da538ae74aef5e521f6983be530ca2a5e97e47f",
+  "scenarios": [
+    {
+      "boundary": "payload_fsync",
+      "signal": 9,
+      "state": "NO_VISIBLE_PUBLICATION",
+      "staging": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true
+    },
+    {
+      "boundary": "payload_link",
+      "signal": 9,
+      "state": "PAYLOAD_ONLY",
+      "staging": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true
+    },
+    {
+      "boundary": "marker_fsync",
+      "signal": 9,
+      "state": "PAYLOAD_ONLY",
+      "staging": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true
+    },
+    {
+      "boundary": "marker_link",
+      "signal": 9,
+      "state": "PUBLISHED_UNSIGNED",
+      "staging": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true
+    },
+    {
+      "boundary": "marker_dirsync",
+      "signal": 9,
+      "state": "PUBLISHED_UNSIGNED",
+      "staging": 1,
+      "live_unchanged": true,
+      "lock_reacquired": true
+    }
+  ],
+  "limits": [
+    "synthetic single-object candidate with empty live directories",
+    "process termination not physical power loss",
+    "recovery requires caller retained candidate and base bytes",
+    "no concurrent recovery qualification",
+    "no journal-wide discovery or independent signed custody",
+    "no native Rust execution",
+    "inherited regex and fork warnings"
+  ],
+  "authority": "HOLD"
+}
