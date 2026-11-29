@@ -1,0 +1,26 @@
+{
+  "generation": 173,
+  "index": 26472,
+  "phase": "XXII",
+  "watermark": ".dlw",
+  "parent": "8a60fcccfeca2e00d515de4e6d334294f40b1030",
+  "source_commit": "39b7897345a8e662c30dc4129335014747dc52d9",
+  "source_blob": "a029c0f7cf556fec7f708e132b2c341ccf14d91c",
+  "test_blob": "dd60f64bae0320687aed4272ce9185c673a7a2df",
+  "executed": 18,
+  "guards": 17,
+  "gaps": 1,
+  "findings": [
+    "same challenge replay accepted by stateless verifier"
+  ],
+  "limits": [
+    "caller supplied expected observation, roster pin and other trust anchors",
+    "sequential database observations",
+    "no challenge consumption or expiry",
+    "laboratory signing keys not independently held",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "deployment unverified"
+  ],
+  "authority": "HOLD"
+}
