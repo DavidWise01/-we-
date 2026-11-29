@@ -1,0 +1,27 @@
+{
+  "generation": 157,
+  "index": 24168,
+  "phase": "XX",
+  "watermark": ".dlw",
+  "parent": "2098f67b90ddf311266357c4d3a8ae5b77cbf085",
+  "source_commit": "b7f7c53b907ab11638dab6b8a6b769c518f772e9",
+  "source_blob": "774936949009d9dec0aaf568c9fb14056d813cb2",
+  "local_blob": "774936949009d9dec0aaf568c9fb14056d813cb2",
+  "test_blob": "f928cee978e18444cec94bab2e3ca76967523949",
+  "executed": 16,
+  "guards": 14,
+  "gaps": 2,
+  "findings": [
+    "same challenge replay accepted",
+    "single operator can control all three keys"
+  ],
+  "limits": [
+    "caller supplied expected observation and roster",
+    "no persistent challenge consumption or expiry",
+    "no integration with G156 verifier",
+    "synthetic commitment and generated keys",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
