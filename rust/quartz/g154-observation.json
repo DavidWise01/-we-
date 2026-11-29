@@ -1,0 +1,34 @@
+{
+  "generation": 154,
+  "index": 23736,
+  "phase": "XX",
+  "watermark": ".dlw",
+  "parent": "922c12ff2fdf71d4c720eaa4a707bdfaff433cb0",
+  "source_commit": "cd22a20f736d814457ce43df71fae1ab5aa4fbcd",
+  "source_blob": "70cb8c0d8ffaf54ac423fcdbb42d6ea2c3c8ca47",
+  "local_blob": "70cb8c0d8ffaf54ac423fcdbb42d6ea2c3c8ca47",
+  "test_blob": "845c4145f7a3e2047c14d7ffcf62439d90558020",
+  "executed": 15,
+  "guards": 14,
+  "gaps": 1,
+  "findings": [
+    "alternate signed policy with caller replacement pin accepted"
+  ],
+  "fixture": {
+    "journal_bytes": 651,
+    "original_store_ceiling": 651,
+    "successor_store_ceiling": 846,
+    "competing_bytes": 846
+  },
+  "limits": [
+    "caller-supplied policy trust anchors; admission verifies current policy but does not traverse ancestry",
+    "policy pin returned in result but not committed in G145 checkpoint",
+    "legacy writer bypass remains",
+    "logical capacity only",
+    "synthetic fixtures and generated test keys",
+    "two inherited regex warnings",
+    "native Rust not executed",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
