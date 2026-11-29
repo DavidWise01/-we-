@@ -1,0 +1,27 @@
+{
+  "generation": 161,
+  "index": 24744,
+  "phase": "XXI",
+  "watermark": ".dlw",
+  "parent": "ab5bd67377c0f98a3e149774bd4531cac6593398",
+  "source_commit": "52f45be18d9556197bb7ce814b0fb9cf75317526",
+  "source_blob": "7400c1afd02f87bdd78b6dd8687906b9a8f1cce5",
+  "local_blob": "7400c1afd02f87bdd78b6dd8687906b9a8f1cce5",
+  "test_blob": "317bd8f6e0b7acaeae13b505a8d618d43bfeda20",
+  "executed": 17,
+  "guards": 16,
+  "gaps": 1,
+  "findings": [
+    "alternate signed roster branch accepted under stale anchor"
+  ],
+  "limits": [
+    "fixed laboratory keys",
+    "caller supplied authority key, pin and minimum",
+    "one-hop succession",
+    "no receipt integration or persistent roster highwater",
+    "public key encoding checks do not prove ownership or independence",
+    "native Rust not executed",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
