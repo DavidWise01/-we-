@@ -1,0 +1,37 @@
+{
+  "generation": 141,
+  "index": 21864,
+  "phase": "XVIII",
+  "watermark": ".dlw",
+  "parent": "19ca0ca113caf1cd6d4fdcdd4c5b2b02c07b95ff",
+  "source_commit": "016613b1eef04332cba4fd1fe78830889441a2ef",
+  "source_blob": "2e8f523fb77b17d4ec80d4d03e27494a460e0be8",
+  "local_blob": "2e8f523fb77b17d4ec80d4d03e27494a460e0be8",
+  "test_blob": "9e1b67a27cc7ed52e805a98f732fccfff1e3a5ee",
+  "executed": 12,
+  "results": [
+    "new publication",
+    "old journal pin rejects new write",
+    "automatic competing retention",
+    "winner unchanged",
+    "old discovery rejects next write",
+    "duplicate retention",
+    "identical winner",
+    "missing index rejected",
+    "missing marker rejected",
+    "restored evidence permits retention",
+    "live unchanged",
+    "authority held"
+  ],
+  "limits": [
+    "outer lock distinct from frozen inner writer lock; direct G132/G139 calls can bypass outer lock",
+    "post-admission observation can fail after writes",
+    "successor inventory and discovery candidates unsigned",
+    "caller retained pins and signing key",
+    "synthetic candidates and empty live surfaces",
+    "no concurrent gate or interruption tests this turn",
+    "two inherited regex warnings",
+    "native Rust not executed"
+  ],
+  "authority": "HOLD"
+}
