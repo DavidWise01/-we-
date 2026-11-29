@@ -1,0 +1,27 @@
+{
+  "generation": 170,
+  "index": 26040,
+  "phase": "XXII",
+  "watermark": ".dlw",
+  "parent": "04b6b091309da61d4736610461403312792dea17",
+  "source_commit": "26b13ea2ead46534a1864b4d8f0a25481e480277",
+  "source_blob": "3c3a7ca540edcc4d2884fd2d57ff6fd465d90ca3",
+  "local_blob": "3c3a7ca540edcc4d2884fd2d57ff6fd465d90ca3",
+  "test_blob": "6beb0a5ec44728790435fb745d5ae167acf9e01f",
+  "executed": 12,
+  "guards": 10,
+  "gaps": 2,
+  "findings": [
+    "transient receipt rollback restored between reads escapes detection",
+    "late rollback after final receipt read escapes detection"
+  ],
+  "limits": [
+    "five sequential observations, not atomic",
+    "synchronous mutation hooks, no independent concurrent writer tests",
+    "caller retained identity",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
