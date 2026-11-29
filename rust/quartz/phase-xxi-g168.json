@@ -1,0 +1,102 @@
+{
+  "generation": 168,
+  "index": 25752,
+  "phase": "XXI",
+  "watermark": ".dlw",
+  "parent": "2ad53b7fc153500165251a6f794ff08975c353c4",
+  "counts": [
+    17,
+    12,
+    18,
+    14,
+    14,
+    4,
+    12
+  ],
+  "total": 91,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "zip_integrity": 7,
+  "source_checks": [
+    {
+      "name": "g161-roster.py",
+      "local": "7400c1afd02f87bdd78b6dd8687906b9a8f1cce5",
+      "remote": "7400c1afd02f87bdd78b6dd8687906b9a8f1cce5",
+      "match": true
+    },
+    {
+      "name": "g162-admission.py",
+      "local": "42c10b9f62caa4fc29cfd0957fbaae4a89b57ff8",
+      "remote": "42c10b9f62caa4fc29cfd0957fbaae4a89b57ff8",
+      "match": true
+    },
+    {
+      "name": "g163-verify.py",
+      "local": "60afd7353baf49561633aa702649780e138a47ec",
+      "remote": "60afd7353baf49561633aa702649780e138a47ec",
+      "match": true
+    },
+    {
+      "name": "g164-inventory.py",
+      "local": "db7d1b03b4151b9286f938f21b2ac76b3c4610fe",
+      "remote": "db7d1b03b4151b9286f938f21b2ac76b3c4610fe",
+      "match": true
+    },
+    {
+      "name": "g165-continuity.py",
+      "local": "e22a1b2e682bd5510e4b6c8b6c94def627838f6c",
+      "remote": "e22a1b2e682bd5510e4b6c8b6c94def627838f6c",
+      "match": true
+    },
+    {
+      "name": "g166-anchor.py",
+      "local": "575df82d3ba92f33703764e61ff8dbd9b9e1ead2",
+      "remote": "575df82d3ba92f33703764e61ff8dbd9b9e1ead2",
+      "match": true
+    },
+    {
+      "name": "g167-test.py",
+      "local": "d60d09cafd83f8e4ce8dbe5cc4e7b7b856be3896",
+      "remote": "d60d09cafd83f8e4ce8dbe5cc4e7b7b856be3896",
+      "match": true
+    }
+  ],
+  "distinct_local_python_filename_blob_pairs": 95,
+  "findings": [
+    "alternate signed roster branch under stale anchor",
+    "replacement trusted constitution pin at issuance",
+    "historical authentication does not establish freshness",
+    "stale inventory pin accepts rollback",
+    "stale signed continuity anchor accepts earlier state",
+    "truncation accepted at stale minimum",
+    "historical recovery ignores live receipt rollback",
+    "alternate signed successor at same minimum accepted",
+    "replacement genesis accepted with replaced pin"
+  ],
+  "limits": [
+    "separate receipt and anchor databases",
+    "legacy interfaces not enforced",
+    "no independent latest fingerprint or external custody",
+    "native Rust unavailable on PATH",
+    "physical power loss and live deployment unverified",
+    "88 other local pairs not newly reconciled"
+  ],
+  "authority": "HOLD",
+  "next": [
+    "G169 exact latest-fingerprint reconciliation",
+    "G170 joint live-state observation",
+    "G171 authenticated receipt fork retention",
+    "G172 signed custody anchor constitution",
+    "G173 three-witness latest-anchor agreement",
+    "G174 interrupted joint reconciliation",
+    "G175 adversarial identity qualification",
+    "G176 exact custody freeze"
+  ]
+}
