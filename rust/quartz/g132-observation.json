@@ -1,0 +1,26 @@
+{
+  "generation": 132,
+  "index": 20568,
+  "phase": "XVII",
+  "watermark": ".dlw",
+  "parent": "0eb75184ca0207734d228100a25a58bad42a5095",
+  "source_commit": "1ad77cc1a13e06b9c0a0151977e3deb8ad4fdefb",
+  "source_blob": "683991e173c7e5e9cd1eb461ffd337b16ba03ade",
+  "local_blob": "683991e173c7e5e9cd1eb461ffd337b16ba03ade",
+  "test_blob": "ebf4a2493931ce5f1d877147a292bb3209eb2bc3",
+  "executed": 68,
+  "inherited": 58,
+  "new_assertions": 10,
+  "limits": [
+    "logical publication only in separate journal; no live adoption",
+    "injected exception before marker, not SIGKILL or power loss",
+    "no independent signed marker pin, caller supplied",
+    "one slot per base; no chained publication head",
+    "no aggregate journal budget",
+    "temporary unlink not directory-synced; retry directory durability not separately tested",
+    "cooperative locking and stable trusted paths",
+    "no semantic replay of candidate delta",
+    "native Rust unavailable on PATH"
+  ],
+  "authority": "HOLD"
+}
