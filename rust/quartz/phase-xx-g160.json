@@ -1,0 +1,101 @@
+{
+  "generation": 160,
+  "index": 24600,
+  "phase": "XX",
+  "watermark": ".dlw",
+  "parent": "c771763d471177cbbd614432f089c60037721b17",
+  "counts": [
+    16,
+    15,
+    13,
+    15,
+    16,
+    4,
+    12
+  ],
+  "total": 91,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "zip_integrity": 7,
+  "source_checks": [
+    {
+      "name": "g153-policy.py",
+      "local": "2373dbb8736ee53c170ef131195a8ef654d2b3d1",
+      "remote": "2373dbb8736ee53c170ef131195a8ef654d2b3d1",
+      "match": true
+    },
+    {
+      "name": "g154-admission.py",
+      "local": "70cb8c0d8ffaf54ac423fcdbb42d6ea2c3c8ca47",
+      "remote": "70cb8c0d8ffaf54ac423fcdbb42d6ea2c3c8ca47",
+      "match": true
+    },
+    {
+      "name": "g155-forks.py",
+      "local": "e2c19c50b898d980b318e5797c73da5b7895bee7",
+      "remote": "e2c19c50b898d980b318e5797c73da5b7895bee7",
+      "match": true
+    },
+    {
+      "name": "g156-custody.py",
+      "local": "0d909bec31da3980bec66650a107f2fad198b5a3",
+      "remote": "0d909bec31da3980bec66650a107f2fad198b5a3",
+      "match": true
+    },
+    {
+      "name": "g157-witness.py",
+      "local": "774936949009d9dec0aaf568c9fb14056d813cb2",
+      "remote": "774936949009d9dec0aaf568c9fb14056d813cb2",
+      "match": true
+    },
+    {
+      "name": "g158-receipt.py",
+      "local": "88a10e9f7c90ac6c8d17ea46a61a50643e55d91e",
+      "remote": "88a10e9f7c90ac6c8d17ea46a61a50643e55d91e",
+      "match": true
+    },
+    {
+      "name": "g159-test.py",
+      "local": "1fc7b111f5fb8f9a3805d5027796aed9f491c835",
+      "remote": "1fc7b111f5fb8f9a3805d5027796aed9f491c835",
+      "match": true
+    }
+  ],
+  "distinct_local_python_filename_blob_pairs": 82,
+  "findings": [
+    "stale or replaced policy trust anchors permit alternate policy",
+    "external fork evidence deletion undetected with stale custody anchor",
+    "reused challenge accepted by stateless verifier",
+    "distinct keys do not establish independent ownership",
+    "unauthenticated receipt inspection",
+    "database rollback permits challenge replay",
+    "caller-selected replacement witness roster accepted"
+  ],
+  "inherited_holds": [
+    "legacy writer bypass",
+    "component succession not enforced",
+    "native Rust execution",
+    "physical power loss",
+    "independent custody",
+    "live deployment",
+    "semantic replay"
+  ],
+  "authority": "HOLD",
+  "next": [
+    "G161 authenticated witness constitution",
+    "G162 roster-bound receipt admission",
+    "G163 receipt reauthentication",
+    "G164 receipt inventory highwater",
+    "G165 monotonic receipt continuity",
+    "G166 interrupted anchored receipt recovery",
+    "G167 adversarial receipt qualification",
+    "G168 receipt custody freeze"
+  ]
+}
