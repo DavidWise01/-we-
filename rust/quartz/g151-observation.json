@@ -1,0 +1,29 @@
+{
+  "generation": 151,
+  "index": 23304,
+  "phase": "XIX",
+  "watermark": ".dlw",
+  "parent": "080aaa98f51486ea43a25faea3ce0f07f7593d80",
+  "source_commit": "39dcce65a0daa8e9fa000e565f4629bb766296ef",
+  "source_blob": "ed8fa68d5fd3c371cacedb95a96a883b5844150f",
+  "local_blob": "ed8fa68d5fd3c371cacedb95a96a883b5844150f",
+  "executed": 15,
+  "guards": 11,
+  "gaps": 4,
+  "findings": [
+    "unsigned capacity expansion accepted",
+    "stale trust inputs accept rollback",
+    "legacy retention bypasses signed preflight",
+    "alternate successor accepted from stale predecessor"
+  ],
+  "limits": [
+    "controlled synthetic filesystem fixtures",
+    "caller-generated signing key",
+    "no simultaneous adversarial processes",
+    "no corrective changes to predecessors",
+    "two inherited regex warnings",
+    "native Rust not executed",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
