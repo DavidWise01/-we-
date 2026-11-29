@@ -1,0 +1,27 @@
+{
+  "generation": 147,
+  "index": 22728,
+  "phase": "XIX",
+  "watermark": ".dlw",
+  "parent": "35527933f10eef00685b577ccabee92fe4e331b8",
+  "source_commit": "5ca72b389c8f25cf6e21b3b193728a34e9a9301d",
+  "source_blob": "85df4d65b0982db1f0db5fe2522a95c237b88e64",
+  "local_blob": "85df4d65b0982db1f0db5fe2522a95c237b88e64",
+  "test_blob": "a9ff21de1082d9b0cb19ca5f4139e4d0e761d7bd",
+  "executed": 11,
+  "guards": 10,
+  "gaps": 1,
+  "findings": [
+    "legacy G146 verifier accepts signed orphan inventory"
+  ],
+  "limits": [
+    "structural link completeness only, not semantic replay or historical completeness",
+    "sequential observations not atomic",
+    "G141 admission not integrated",
+    "no automatic repair or deletion",
+    "synthetic fixtures",
+    "two inherited regex warnings",
+    "native Rust and independent custody not verified"
+  ],
+  "authority": "HOLD"
+}
