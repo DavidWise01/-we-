@@ -1,0 +1,27 @@
+{
+  "generation": 167,
+  "index": 25608,
+  "phase": "XXI",
+  "watermark": ".dlw",
+  "parent": "7af12cd5beed331c843a2bbac4ec7de11d0023fa",
+  "source_commit": "bee2c43ec10413514650b316d89252740c9a8b5b",
+  "source_blob": "d60d09cafd83f8e4ce8dbe5cc4e7b7b856be3896",
+  "local_blob": "d60d09cafd83f8e4ce8dbe5cc4e7b7b856be3896",
+  "executed": 12,
+  "guards": 8,
+  "gaps": 4,
+  "findings": [
+    "truncation accepted at stale minimum",
+    "historical recovery ignores live receipt rollback",
+    "alternate signed successor at same minimum accepted",
+    "replacement genesis accepted with replaced pin"
+  ],
+  "limits": [
+    "disposable SQLite fixtures, sequential attacks, generated test keys",
+    "corruption rejected by KeyError or validation exception; no standardized error",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
