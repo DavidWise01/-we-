@@ -1,0 +1,29 @@
+{
+  "generation": 135,
+  "index": 21000,
+  "phase": "XVII",
+  "watermark": ".dlw",
+  "parent": "3dd8f993dd7f08eb66427631c44d822b1c04bbe4",
+  "source_commit": "1e1fc858f7ab5cd0089d4296a96f7bfe21c63352",
+  "source_blob": "3873060c43efb780c8a8b3a1932a57792010c09d",
+  "local_blob": "3873060c43efb780c8a8b3a1932a57792010c09d",
+  "executed": 12,
+  "guards": 8,
+  "gaps": 4,
+  "findings": [
+    "losing candidate not retained",
+    "noncooperating mutation bypasses lock",
+    "deleted marker permits replacement publication",
+    "replacement pin accepts competing candidate"
+  ],
+  "limits": [
+    "synthetic one-object candidates and empty live directories",
+    "controlled same-process mutation, not concurrent malicious process",
+    "replacement pin accepted only when caller supplies replacement candidate and pin",
+    "no corrective implementation changes",
+    "two inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
