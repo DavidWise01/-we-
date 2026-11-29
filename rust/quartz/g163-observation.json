@@ -1,0 +1,27 @@
+{
+  "generation": 163,
+  "index": 25032,
+  "phase": "XXI",
+  "watermark": ".dlw",
+  "parent": "ed3be86b237eadaa09a00c31c861eac0b0cb6b27",
+  "source_commit": "bc7c19db4de711ccf2050ecbfd80deaa25fdbc20",
+  "source_blob": "60afd7353baf49561633aa702649780e138a47ec",
+  "local_blob": "60afd7353baf49561633aa702649780e138a47ec",
+  "test_blob": "2923cfcec12821ce937b6dba1cc291e831891ac5",
+  "executed": 18,
+  "guards": 17,
+  "limitations": 1,
+  "findings": [
+    "historical authentication does not establish current freshness"
+  ],
+  "limits": [
+    "caller supplied historical observation, keys and fingerprints",
+    "does not revalidate live components or prove database completeness",
+    "legacy inspection remains unchanged",
+    "disposable SQLite fixture and generated keys",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
