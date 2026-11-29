@@ -1,0 +1,48 @@
+{
+  "generation": 158,
+  "index": 24312,
+  "phase": "XX",
+  "watermark": ".dlw",
+  "parent": "749e053155a86f1a678135db5bc7b5aca94c8d86",
+  "source_commit": "5d59a397716fbd219b696bde64ca84fb9fc14cca",
+  "source_blob": "88a10e9f7c90ac6c8d17ea46a61a50643e55d91e",
+  "test_blob": "f020f9cce03a5ca554bce01c4639318e0a75d8a7",
+  "scenarios": [
+    {
+      "stage": "before",
+      "signal": 9,
+      "recovered": "ISSUED",
+      "replay_rejected": true
+    },
+    {
+      "stage": "verified",
+      "signal": 9,
+      "recovered": "ISSUED",
+      "replay_rejected": true
+    },
+    {
+      "stage": "updated",
+      "signal": 9,
+      "recovered": "ISSUED",
+      "replay_rejected": true
+    },
+    {
+      "stage": "committed",
+      "signal": 9,
+      "recovered": "CONSUMED",
+      "replay_rejected": true
+    }
+  ],
+  "limits": [
+    "SQLite local transaction only; database rollback or deletion not prevented",
+    "caller supplied roster and anchors",
+    "inspect does not reauthenticate receipt",
+    "no expiry or component succession enforcement",
+    "empty external evidence roots",
+    "physical power loss not tested",
+    "three regex warnings and fork deprecation warning",
+    "native Rust not executed",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
