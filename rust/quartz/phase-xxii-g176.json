@@ -1,0 +1,103 @@
+{
+  "generation": 176,
+  "index": 26904,
+  "phase": "XXII",
+  "watermark": ".dlw",
+  "parent": "ee1d492cf52c713b7a97e257ff7fd367c1353ade",
+  "counts": [
+    14,
+    12,
+    14,
+    14,
+    18,
+    4,
+    14
+  ],
+  "total": 90,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "zip_integrity": 7,
+  "source_checks": [
+    {
+      "name": "g169-identity.py",
+      "local": "1ad743487810fb029f6a69a6db390d5932b14dc2",
+      "remote": "1ad743487810fb029f6a69a6db390d5932b14dc2",
+      "match": true
+    },
+    {
+      "name": "g170-joint.py",
+      "local": "3c3a7ca540edcc4d2884fd2d57ff6fd465d90ca3",
+      "remote": "3c3a7ca540edcc4d2884fd2d57ff6fd465d90ca3",
+      "match": true
+    },
+    {
+      "name": "g171-forks.py",
+      "local": "6fdd8e52d68f43a7c07618da451ea0eac88c01a0",
+      "remote": "6fdd8e52d68f43a7c07618da451ea0eac88c01a0",
+      "match": true
+    },
+    {
+      "name": "g172-constitution.py",
+      "local": "5209dfd328b35b8a6d10ad12ff9234a405e3979b",
+      "remote": "5209dfd328b35b8a6d10ad12ff9234a405e3979b",
+      "match": true
+    },
+    {
+      "name": "g173-witness.py",
+      "local": "a029c0f7cf556fec7f708e132b2c341ccf14d91c",
+      "remote": "a029c0f7cf556fec7f708e132b2c341ccf14d91c",
+      "match": true
+    },
+    {
+      "name": "g174-receipt.py",
+      "local": "b4bb005170b0d108c2e3abf832270765f826efbb",
+      "remote": "b4bb005170b0d108c2e3abf832270765f826efbb",
+      "match": true
+    },
+    {
+      "name": "g175-test.py",
+      "local": "16a82724345da52fb4f89ae510b267e1b67011a6",
+      "remote": "16a82724345da52fb4f89ae510b267e1b67011a6",
+      "match": true
+    }
+  ],
+  "distinct_local_python_filename_blob_pairs": 108,
+  "findings": [
+    "coordinated rollback with stale tuple accepted",
+    "transient receipt rollback restored between reads",
+    "late receipt rollback after last receipt read",
+    "deleted fork history concealed",
+    "stale constitution accepts deletion",
+    "same challenge replay accepted",
+    "legacy stateless bypass",
+    "rollback enables consumption",
+    "forged nested result exposed",
+    "replacement pinned constitution accepted",
+    "replacement roster and expected observation accepted"
+  ],
+  "limits": [
+    "101 other local pairs not newly reconciled",
+    "sequential observations",
+    "caller supplied anchors",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD",
+  "next": [
+    "G177 historical witness receipt reauthentication",
+    "G178 authenticated observation inventory",
+    "G179 exact observation highwater succession",
+    "G180 independently pinned constitution and roster",
+    "G181 unified admission boundary",
+    "G182 interrupted observation highwater recovery",
+    "G183 adversarial custody qualification",
+    "G184 observation custody freeze"
+  ]
+}
