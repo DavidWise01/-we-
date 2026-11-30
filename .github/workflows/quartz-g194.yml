@@ -1,0 +1,23 @@
+name: Quartz G194 journal qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g194.yml'
+      - 'rust/quartz/qa/g194-ownership.rs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a353ac8c4974b8d22a474140aab465ea174dd168
+      - name: Qualify journal candidates
+        run: |
+          rustc --version
+          rustc --edition=2021 --test rust/quartz/qa/g193-journal.rs -o /tmp/g193
+          /tmp/g193 --test-threads=1
+          rustc --edition=2021 --test rust/quartz/qa/g194-ownership.rs -o /tmp/g194
+          /tmp/g194 --test-threads=1
