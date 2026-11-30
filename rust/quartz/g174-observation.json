@@ -1,0 +1,49 @@
+{
+  "generation": 174,
+  "index": 26616,
+  "phase": "XXII",
+  "watermark": ".dlw",
+  "parent": "24d8638e4f1bc7da4231e4509e8d07cc73c09aee",
+  "source_commit": "8fee41b0bac107a7b31e6aa09d951f0b012a202c",
+  "source_blob": "b4bb005170b0d108c2e3abf832270765f826efbb",
+  "local_blob": "b4bb005170b0d108c2e3abf832270765f826efbb",
+  "test_blob": "252fb84087877dc11ff93ca23826edda7a94a842",
+  "scenarios": [
+    {
+      "stage": "before",
+      "initial": "ISSUED",
+      "retry": true,
+      "replay_rejected": true
+    },
+    {
+      "stage": "verified",
+      "initial": "ISSUED",
+      "retry": true,
+      "replay_rejected": true
+    },
+    {
+      "stage": "inserted",
+      "initial": "ISSUED",
+      "retry": true,
+      "replay_rejected": true
+    },
+    {
+      "stage": "committed",
+      "initial": "CONSUMED",
+      "retry": false,
+      "replay_rejected": true
+    }
+  ],
+  "source_unchanged": true,
+  "limits": [
+    "separate SQLite receipt journal; no joint atomicity across evidence stores",
+    "inspect explicitly unauthenticated",
+    "database rollback and legacy stateless verifier not prevented",
+    "no challenge expiry",
+    "capacity bounds not stress tested",
+    "three inherited regex warnings and fork deprecation warning",
+    "native Rust unavailable on PATH",
+    "independent custody, physical power loss and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
