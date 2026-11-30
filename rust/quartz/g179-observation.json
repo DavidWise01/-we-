@@ -1,0 +1,24 @@
+{
+  "generation": 179,
+  "index": 27336,
+  "phase": "XXIII",
+  "watermark": ".dlw",
+  "source_commit": "950d86313d25a236a191f8387a968efe6883ae32",
+  "source_blob": "158a58b420a1ef27c3a5c0201be9a372b51a87d5",
+  "test_blob": "5416545c64e39daf24f2852cacbc6636cfff13b0",
+  "executed": 14,
+  "guards": 13,
+  "gaps": 1,
+  "findings": [
+    "stale anchor accepts older state"
+  ],
+  "limits": [
+    "caller supplied trust map and prior anchor",
+    "no persistent highwater journal",
+    "receipt digest substitution not separately exercised",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
