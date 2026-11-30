@@ -1,0 +1,18 @@
+{
+  "generation": 175,
+  "index": 26760,
+  "phase": "XXII",
+  "source_blob": "16a82724345da52fb4f89ae510b267e1b67011a6",
+  "fresh_executed": 14,
+  "guards": 9,
+  "gaps": 5,
+  "findings": [
+    "legacy stateless bypass",
+    "rollback enables consumption",
+    "forged nested result exposed",
+    "replacement pinned constitution accepted",
+    "replacement roster and expected observation accepted"
+  ],
+  "authority": "HOLD",
+  "watermark": ".dlw"
+}
