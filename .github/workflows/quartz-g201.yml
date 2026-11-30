@@ -1,0 +1,17 @@
+name: Quartz G201 dual checkpoint qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g201.yml'
+      - 'rust/quartz/qa/g201/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b0e00ab7746d27c9d8374d167ff2a2251c46eb29
+      - run: cargo test --manifest-path rust/quartz/qa/g201/Cargo.toml -- --test-threads=1
