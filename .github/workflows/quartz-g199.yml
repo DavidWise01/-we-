@@ -1,0 +1,17 @@
+name: Quartz G199 archive qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g199.yml'
+      - 'rust/quartz/qa/g199/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 65e86d77115f0abe0ee24123690f458ffd77a013
+      - run: cargo test --manifest-path rust/quartz/qa/g199/Cargo.toml -- --test-threads=1
