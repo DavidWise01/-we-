@@ -1,0 +1,27 @@
+{
+  "generation": 181,
+  "index": 27624,
+  "phase": "XXIII",
+  "watermark": ".dlw",
+  "parent": "53722d995cb02f97988d1a6ee956710c4b50b896",
+  "source_commit": "74c4f4b3f1773854f6b5f62f69028cd73bfa2672",
+  "source_blob": "4ede284918de92e57c7266362d6ccb594a9e48c6",
+  "test_blob": "3a413aa402553e18391448034a2e7dd76ba0136a",
+  "executed": 12,
+  "guards": 11,
+  "gaps": 1,
+  "findings": [
+    "legacy writer bypass remains"
+  ],
+  "limits": [
+    "consumption only; issuance remains legacy",
+    "new signed envelope externally supplied; no component succession enforcement in admission",
+    "consumption invalidates prior highwater; next anchor required",
+    "separate evidence databases not jointly atomic",
+    "no concurrent writer or interruption tests yet",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
