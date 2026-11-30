@@ -1,0 +1,27 @@
+{
+  "generation": 177,
+  "index": 27048,
+  "phase": "XXIII",
+  "watermark": ".dlw",
+  "parent": "3f5a7722406a33a5961578e4f449011edc649f1c",
+  "source_commit": "5654a934b1d4c5afca5065c93a311c064eb13a23",
+  "source_blob": "3c80ced98877cd244f5061283af09d689ba6af07",
+  "local_blob": "3c80ced98877cd244f5061283af09d689ba6af07",
+  "test_blob": "8eafb37b3b6e035a7bd2f89d24e13d3dadfcd9c6",
+  "executed": 17,
+  "guards": 16,
+  "gaps": 1,
+  "findings": [
+    "historical authentication remains successful after live fork deletion"
+  ],
+  "limits": [
+    "caller retained observation, keys, pins and historical fork digest list",
+    "historical verification does not verify underlying fork bytes or live stores",
+    "legacy inspection unchanged",
+    "malformed types may raise nonstandard exceptions",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
