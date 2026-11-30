@@ -1,0 +1,26 @@
+{
+  "generation": 178,
+  "index": 27192,
+  "phase": "XXIII",
+  "watermark": ".dlw",
+  "source_commit": "5e86667235bb19d7dbb461e20ed856bfb0d48cfc",
+  "source_blob": "23787babe4118db8dd66c639334c178b39a0e043",
+  "test_blob": "f6621aee4d386964cc4ebd4933af0e61d71fc751",
+  "executed": 12,
+  "guards": 11,
+  "gaps": 1,
+  "findings": [
+    "stale inventory pin accepts rollback"
+  ],
+  "limits": [
+    "caller supplied historical trust map",
+    "issued observations unsigned and only schema/pair checked",
+    "single row tested",
+    "capacity not stress tested",
+    "historical only",
+    "three inherited regex warnings",
+    "native Rust unavailable",
+    "independent custody and deployment unverified"
+  ],
+  "authority": "HOLD"
+}
