@@ -1,0 +1,25 @@
+name: Quartz G192 native qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g192.yml'
+      - 'rust/quartz/qa/g192-freeze.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 82945300587b2067d2bbb6ebdde0c37b9ad5fde9
+      - name: Verify frozen blobs
+        run: |
+          test "$(git hash-object rust/quartz/qa/g190-atomic.rs)" = 251359abb20ff2cad0684b61727bccc7ceccff7c
+          test "$(git hash-object rust/quartz/qa/g191-cas.rs)" = b49496098d5e098abe6c152c0ebadf5412852fc4
+      - name: Native qualification
+        run: |
+          rustc --version
+          rustc --edition=2021 --test rust/quartz/qa/g191-cas.rs -o /tmp/quartz-g192
+          /tmp/quartz-g192 --test-threads=1
