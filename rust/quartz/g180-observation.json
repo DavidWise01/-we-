@@ -1,0 +1,24 @@
+{
+  "generation": 180,
+  "index": 27480,
+  "phase": "XXIII",
+  "watermark": ".dlw",
+  "source_commit": "8bfbb1e958cb93da51b2e76353d9732996541527",
+  "source_blob": "46027102369d77cb2053ddf3dd0fb5e6d1661eb7",
+  "test_blob": "1559d9c5aaf09da7ef7ef60243186606e6a58980",
+  "prior_blob": "158a58b420a1ef27c3a5c0201be9a372b51a87d5",
+  "executed": 14,
+  "guards": 13,
+  "gaps": 1,
+  "findings": [
+    "old envelope accepted with stale external pin"
+  ],
+  "limits": [
+    "fixed component identities; no rotation",
+    "single historical trust pair",
+    "separate generated laboratory root key, independent custody unverified",
+    "native Rust unavailable on PATH",
+    "live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
