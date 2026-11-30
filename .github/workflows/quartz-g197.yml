@@ -1,0 +1,17 @@
+name: Quartz G197 witness qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g197.yml'
+      - 'rust/quartz/qa/g197/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 657c63dd032ea8b39360d376f2a0ec69ce910b86
+      - run: cargo test --manifest-path rust/quartz/qa/g197/Cargo.toml -- --test-threads=1
