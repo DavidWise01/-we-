@@ -1,0 +1,19 @@
+{
+  "generation": 186,
+  "index": 28344,
+  "phase": "XXIV",
+  "watermark": ".dlw",
+  "parent": "6ce30152b95fb06b92a6ab941cf7be9911588599",
+  "source_commit": "e3a3a5f78b141e0a1d33fe571eed3a0919eb7166",
+  "source_blob": "2d6783bda92b8d9d54d5a6c0805868dd55c65da9",
+  "test_commit": "11bb38e4dd50730a81fb0711332accb28f0110e5",
+  "authored_cases": 10,
+  "execution": "UNVERIFIED",
+  "authority": "HOLD",
+  "limits": [
+    "fixed transition identities",
+    "caller retained root and pin",
+    "stale pending expectation risk",
+    "no native Rust qualification"
+  ]
+}
