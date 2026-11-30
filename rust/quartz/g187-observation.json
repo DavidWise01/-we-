@@ -1,0 +1,27 @@
+{
+  "generation": 187,
+  "index": 28488,
+  "phase": "XXIV",
+  "watermark": ".dlw",
+  "parent": "037016e98dc1990f597e32e505f3c4ba39e65692",
+  "source_commit": "83881972fd7df983390395b965a8bb6b7c394b3f",
+  "source_blob": "e62ab7b92cc558758822d5f1f63291ce1cfbad66",
+  "test_commit": "391062c03f1c77dd870682c33ade1ae9a6cc5155",
+  "test_blob": "0725d228aa880fbd7cba18d0a176f8fbc384bf21",
+  "executed": 14,
+  "guards": 13,
+  "gaps": 1,
+  "findings": [
+    "replacement inventory pin accepts deletion"
+  ],
+  "limits": [
+    "128 records and 8 MiB per record; capacity not stress tested",
+    "individually authenticated historical transitions, no global genesis membership proof",
+    "not integrated with G186 retention expectations",
+    "caller supplied inventory pin and verification key",
+    "G186 execution pending",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
