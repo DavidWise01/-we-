@@ -1,0 +1,101 @@
+{
+  "generation": 184,
+  "index": 28056,
+  "phase": "XXIII",
+  "watermark": ".dlw",
+  "parent": "68f30dfe5ab2dc41cf2285c0fbb97b378eddb268",
+  "counts": [
+    17,
+    12,
+    14,
+    14,
+    12,
+    4,
+    16
+  ],
+  "total": 89,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "zip_integrity": 7,
+  "source_checks": [
+    {
+      "name": "g177-verify.py",
+      "local": "3c80ced98877cd244f5061283af09d689ba6af07",
+      "remote": "3c80ced98877cd244f5061283af09d689ba6af07",
+      "match": true
+    },
+    {
+      "name": "g178-inventory.py",
+      "local": "23787babe4118db8dd66c639334c178b39a0e043",
+      "remote": "23787babe4118db8dd66c639334c178b39a0e043",
+      "match": true
+    },
+    {
+      "name": "g179-continuity.py",
+      "local": "158a58b420a1ef27c3a5c0201be9a372b51a87d5",
+      "remote": "158a58b420a1ef27c3a5c0201be9a372b51a87d5",
+      "match": true
+    },
+    {
+      "name": "g180-trust.py",
+      "local": "46027102369d77cb2053ddf3dd0fb5e6d1661eb7",
+      "remote": "46027102369d77cb2053ddf3dd0fb5e6d1661eb7",
+      "match": true
+    },
+    {
+      "name": "g181-admission.py",
+      "local": "4ede284918de92e57c7266362d6ccb594a9e48c6",
+      "remote": "4ede284918de92e57c7266362d6ccb594a9e48c6",
+      "match": true
+    },
+    {
+      "name": "g182-recovery.py",
+      "local": "730f7547206fd42fe7558e8eacaaa0f9a164f8be",
+      "remote": "730f7547206fd42fe7558e8eacaaa0f9a164f8be",
+      "match": true
+    },
+    {
+      "name": "g183-test.py",
+      "local": "6213397282db59419c7b9781953d11879873b85d",
+      "remote": "6213397282db59419c7b9781953d11879873b85d",
+      "match": true
+    }
+  ],
+  "distinct_local_python_filename_blob_pairs": 121,
+  "findings": [
+    "historical authentication remains successful after live fork deletion",
+    "stale inventory pin accepts rollback",
+    "stale continuity anchor accepts earlier state",
+    "old envelope accepted with stale external pin",
+    "legacy writer bypass remains",
+    "missing expected successor classified not rejected",
+    "coordinated rollback hides successor",
+    "replacement pin accepts alternate successor",
+    "stale envelope accepted after rollback",
+    "legacy writer bypass reproduced in adversarial qualification"
+  ],
+  "limits": [
+    "114 other local pairs not newly reconciled",
+    "native Rust unavailable on PATH",
+    "sequential observations and legacy writers",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD",
+  "next": [
+    "G185 mandatory retained-head verification",
+    "G186 exact recovery expectation constitution",
+    "G187 authenticated successor inventory",
+    "G188 monotonic externally pinned recovery head",
+    "G189 unified issuance and consumption boundary",
+    "G190 interrupted retained-head recovery",
+    "G191 adversarial retained-head qualification",
+    "G192 retained-head custody freeze"
+  ]
+}
