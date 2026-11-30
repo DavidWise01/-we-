@@ -1,0 +1,26 @@
+{
+  "generation": 185,
+  "index": 28200,
+  "phase": "XXIV",
+  "watermark": ".dlw",
+  "parent": "5c58f86212dad47e5bf705fbe2977cc6c084b823",
+  "source_commit": "d1af3306d663963fe590cc28160bf42dc7798ba7",
+  "source_blob": "474411a97f6efd66a4c38942cecfdebabe4bdb2e",
+  "test_commit": "80535943052c1b5da72dde6c576effd6597eb8fa",
+  "test_blob": "f4680dff5bf2a59fe8decbb0ce941508aa0bcf60",
+  "executed": 13,
+  "guards": 12,
+  "gaps": 1,
+  "findings": [
+    "downgraded expectation conceals rollback"
+  ],
+  "limits": [
+    "caller supplied unsigned retention requirement",
+    "sequential observation",
+    "legacy interfaces remain callable",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "independent custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
