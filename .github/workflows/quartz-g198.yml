@@ -1,0 +1,17 @@
+name: Quartz G198 ancestry qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g198.yml'
+      - 'rust/quartz/qa/g198/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fdbc2858e5ecf7b57308a8666c795387fab41160
+      - run: cargo test --manifest-path rust/quartz/qa/g198/Cargo.toml -- --test-threads=1
