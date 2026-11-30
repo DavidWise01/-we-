@@ -1,0 +1,48 @@
+{
+  "generation": 182,
+  "index": 27768,
+  "phase": "XXIII",
+  "watermark": ".dlw",
+  "parent": "31094d1a5c5e10bb90358bdbc369ebfb61ad0878",
+  "source_commit": "ce57db3c6d55b595617e55985af4069aeeccba6e",
+  "source_blob": "730f7547206fd42fe7558e8eacaaa0f9a164f8be",
+  "test_blob": "958bc9c9d45aa4fe7f6db96b13ae44e448d76aec",
+  "results": [
+    {
+      "stage": "before",
+      "recovered": "PREDECESSOR_ONLY",
+      "replay_rejected": true,
+      "evidence_unchanged": true
+    },
+    {
+      "stage": "consumed",
+      "recovered": "UNANCHORED_ADDITIONS",
+      "replay_rejected": true,
+      "evidence_unchanged": true
+    },
+    {
+      "stage": "inserted",
+      "recovered": "UNANCHORED_ADDITIONS",
+      "replay_rejected": true,
+      "evidence_unchanged": true
+    },
+    {
+      "stage": "committed",
+      "recovered": "SUCCESSOR_RETAINED",
+      "replay_rejected": true,
+      "evidence_unchanged": true
+    }
+  ],
+  "limits": [
+    "single transition journal, predecessor and expected successor supplied externally",
+    "successor signature derived in fixture before crash tests",
+    "separate sequential database reads, no joint atomicity",
+    "no termination inside admission itself",
+    "missing successor classified rather than rejected against expected pin",
+    "legacy writers and external rollback remain possible",
+    "three inherited regex warnings and fork deprecation warning",
+    "native Rust unavailable on PATH",
+    "independent custody, physical power-loss durability and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
