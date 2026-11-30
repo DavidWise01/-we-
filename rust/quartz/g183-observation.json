@@ -1,0 +1,26 @@
+{
+  "generation": 183,
+  "index": 27912,
+  "phase": "XXIII",
+  "watermark": ".dlw",
+  "parent": "3fbf8472fd95cf4e827c07f631c094e2bbbbbb90",
+  "source_commit": "c7f3a3a7b626c7fee4cc258232f6ec732f7d0e85",
+  "source_blob": "6213397282db59419c7b9781953d11879873b85d",
+  "executed": 16,
+  "guards": 11,
+  "gaps": 5,
+  "findings": [
+    "missing expected successor classified not rejected",
+    "coordinated rollback hides successor",
+    "replacement pin accepts alternate successor",
+    "stale envelope accepted after rollback",
+    "legacy writer bypass"
+  ],
+  "limits": [
+    "sequential disposable SQLite fixtures",
+    "three inherited regex warnings",
+    "native Rust unavailable on PATH",
+    "external custody and live deployment unverified"
+  ],
+  "authority": "HOLD"
+}
