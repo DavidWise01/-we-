@@ -1,0 +1,17 @@
+name: Quartz G220 descriptor identity
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g220.yml'
+      - 'rust/quartz/qa/g220/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3d42de64bf55a3840b56ea56627e9b3bdcf2d386
+      - run: cargo test --manifest-path rust/quartz/qa/g220/Cargo.toml -- --test-threads=1
