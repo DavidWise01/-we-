@@ -1,0 +1,17 @@
+name: Quartz G223 signed reconciliation
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g223.yml'
+      - 'rust/quartz/qa/g223/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 989bdb6908f1764577e25e91337ee71853b3affb
+      - run: cargo test --manifest-path rust/quartz/qa/g223/Cargo.toml -- --test-threads=1
