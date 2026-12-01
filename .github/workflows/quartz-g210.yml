@@ -1,0 +1,17 @@
+name: Quartz G210 canonical custody archive
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g210.yml'
+      - 'rust/quartz/qa/g210/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bb24b68160c0ead9df8bfadc5e0067791e524b3b
+      - run: cargo test --manifest-path rust/quartz/qa/g210/Cargo.toml -- --test-threads=1
