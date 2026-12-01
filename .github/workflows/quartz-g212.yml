@@ -1,0 +1,17 @@
+name: Quartz G212 persistent transaction intent
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g212.yml'
+      - 'rust/quartz/qa/g212/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 57095dd0cd5630f15255a63d775805e36eb7053a
+      - run: cargo test --manifest-path rust/quartz/qa/g212/Cargo.toml -- --test-threads=1
