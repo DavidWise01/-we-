@@ -1,0 +1,18 @@
+name: Quartz G246 observation ancestry
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g246.yml'
+      - 'rust/quartz/qa/g246/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6a3ef4a629bd9cb8dc242d402a5dbed5257b0219
+      - run: cargo test --release --manifest-path rust/quartz/qa/g246/Cargo.toml -- --test-threads=1 --nocapture
