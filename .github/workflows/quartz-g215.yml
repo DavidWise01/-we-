@@ -1,0 +1,17 @@
+name: Quartz G215 genesis constitution
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g215.yml'
+      - 'rust/quartz/qa/g215/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a77e7d22c67dd6a40b112ff992cf985e437248a3
+      - run: cargo test --manifest-path rust/quartz/qa/g215/Cargo.toml -- --test-threads=1
