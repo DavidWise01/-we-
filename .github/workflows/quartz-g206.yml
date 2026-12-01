@@ -1,0 +1,17 @@
+name: Quartz G206 quarantine qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g206.yml'
+      - 'rust/quartz/qa/g206/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3326e8a91d8451baf0644861e5329d677d4866e7
+      - run: cargo test --manifest-path rust/quartz/qa/g206/Cargo.toml -- --test-threads=1
