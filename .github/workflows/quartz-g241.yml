@@ -1,0 +1,18 @@
+name: Quartz G241 registry witnesses
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g241.yml'
+      - 'rust/quartz/qa/g241/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 00008a61b3d4d88e7bc1d9de78dd4fb5cd28da30
+      - run: cargo test --manifest-path rust/quartz/qa/g241/Cargo.toml -- --test-threads=1 --nocapture
