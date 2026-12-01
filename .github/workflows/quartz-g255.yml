@@ -1,0 +1,18 @@
+name: Quartz G255 raw finality
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g255.yml'
+      - 'rust/quartz/qa/g255/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e1d4c29efb05d465db5ef0281213155157975b86
+      - run: cargo test --release --manifest-path rust/quartz/qa/g255/Cargo.toml -- --test-threads=1 --nocapture
