@@ -1,0 +1,17 @@
+name: Quartz G204 durable session qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g204.yml'
+      - 'rust/quartz/qa/g204/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3e3f4cf27a218657b61a362b715bbd152f746243
+      - run: cargo test --manifest-path rust/quartz/qa/g204/Cargo.toml -- --test-threads=1
