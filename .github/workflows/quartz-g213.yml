@@ -1,0 +1,17 @@
+name: Quartz G213 intent anchorage
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g213.yml'
+      - 'rust/quartz/qa/g213/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 274b761d067b0dd106e90d8649fe01961f4bd8db
+      - run: cargo test --manifest-path rust/quartz/qa/g213/Cargo.toml -- --test-threads=1
