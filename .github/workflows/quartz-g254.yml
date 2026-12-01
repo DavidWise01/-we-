@@ -1,0 +1,18 @@
+name: Quartz G254 exact capacity and interruption
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g254.yml'
+      - 'rust/quartz/qa/g254/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ddabd61d7aad1dc050cfa6282254aa98a039391b
+      - run: cargo test --release --manifest-path rust/quartz/qa/g254/Cargo.toml -- --test-threads=1 --nocapture
