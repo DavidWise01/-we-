@@ -1,0 +1,17 @@
+name: Quartz G226 receipt ownership
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g226.yml'
+      - 'rust/quartz/qa/g226/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 38a523c09c0f9a7a0c80321913072a29b2de2b3b
+      - run: cargo test --manifest-path rust/quartz/qa/g226/Cargo.toml -- --test-threads=1
