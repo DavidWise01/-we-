@@ -1,0 +1,17 @@
+name: Quartz G207 custody qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g207.yml'
+      - 'rust/quartz/qa/g207/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8a768099424ab0a50afb9e44023e4ed053bdffae
+      - run: cargo test --manifest-path rust/quartz/qa/g207/Cargo.toml -- --test-threads=1
