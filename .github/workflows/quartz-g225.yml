@@ -1,0 +1,17 @@
+name: Quartz G225 mandatory reconciliation
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g225.yml'
+      - 'rust/quartz/qa/g225/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b78b0e15e3e3e9f5d5b0699dc6847a615cd734e6
+      - run: cargo test --manifest-path rust/quartz/qa/g225/Cargo.toml -- --test-threads=1
