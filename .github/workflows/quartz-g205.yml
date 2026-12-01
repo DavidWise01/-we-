@@ -1,0 +1,17 @@
+name: Quartz G205 anchored session qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g205.yml'
+      - 'rust/quartz/qa/g205/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6678069418e685208b5f0b85b24fc001825928d7
+      - run: cargo test --manifest-path rust/quartz/qa/g205/Cargo.toml -- --test-threads=1
