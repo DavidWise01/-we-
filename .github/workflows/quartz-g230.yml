@@ -1,0 +1,18 @@
+name: Quartz G230 pre-retained checkpoints
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g230.yml'
+      - 'rust/quartz/qa/g230/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f70d97b34a886ffb24f0c133f855c5f2373e61e5
+      - run: cargo test --manifest-path rust/quartz/qa/g230/Cargo.toml -- --test-threads=1 --nocapture
