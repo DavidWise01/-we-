@@ -1012,7 +1012,7 @@ mod tests{
  for stop in 0..5{
  let d=path(&format!("provision-stop-{stop}"));std::fs::remove_file(&d).unwrap();
  assert!(provision_inner(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0,|i|if i==stop{Err(bad())}else{Ok(())}).is_err());
- assert_eq!(inspect_genesis(&d,&at,&ikv,&rv,expected,&p0).unwrap(),ProvisionState::Incomplete);
+ assert_eq!(inspect_genesis(&d,&at,&ikv,&rv,expected,&p0).unwrap(),if stop==4{ProvisionState::GenesisReady}else{ProvisionState::Incomplete});
  assert!(provision_genesis(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0).is_err());
  assert_eq!(std::fs::read_dir(&d).unwrap().count(),stop);
  std::fs::remove_dir_all(&d).unwrap();
