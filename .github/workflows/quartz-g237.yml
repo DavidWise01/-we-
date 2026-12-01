@@ -1,0 +1,18 @@
+name: Quartz G237 endorsement ambiguity
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g237.yml'
+      - 'rust/quartz/qa/g237/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3aa2ac9a5e31d92d524fddccd69d6a752b6b090c
+      - run: cargo test --manifest-path rust/quartz/qa/g237/Cargo.toml -- --test-threads=1 --nocapture
