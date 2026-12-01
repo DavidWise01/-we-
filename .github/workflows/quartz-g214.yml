@@ -1,0 +1,17 @@
+name: Quartz G214 sovereign facade
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g214.yml'
+      - 'rust/quartz/qa/g214/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7872b638702c59269dd2d591a67d4d236e9ee3b3
+      - run: cargo test --manifest-path rust/quartz/qa/g214/Cargo.toml -- --test-threads=1
