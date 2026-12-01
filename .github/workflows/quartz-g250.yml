@@ -1,0 +1,18 @@
+name: Quartz G250 finality interruption
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g250.yml'
+      - 'rust/quartz/qa/g250/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1ff7b4fcb8eb5783b189a4e2ad29dbe7e6235447
+      - run: cargo test --release --manifest-path rust/quartz/qa/g250/Cargo.toml -- --test-threads=1 --nocapture
