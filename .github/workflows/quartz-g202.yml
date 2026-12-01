@@ -1,0 +1,17 @@
+name: Quartz G202 observation qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g202.yml'
+      - 'rust/quartz/qa/g202/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 596af39fac4d84ba7e093eb432d0be00b8f30199
+      - run: cargo test --manifest-path rust/quartz/qa/g202/Cargo.toml -- --test-threads=1
