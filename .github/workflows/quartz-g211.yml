@@ -1,0 +1,17 @@
+name: Quartz G211 transaction recovery
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g211.yml'
+      - 'rust/quartz/qa/g211/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fd31cadd6ee4c2f5ce38806e8daf979a2be3e16d
+      - run: cargo test --manifest-path rust/quartz/qa/g211/Cargo.toml -- --test-threads=1
