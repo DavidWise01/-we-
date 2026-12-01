@@ -1,0 +1,17 @@
+name: Quartz G217 constitutional envelope
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g217.yml'
+      - 'rust/quartz/qa/g217/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e40467b68b8e10cc897094b83bb2820dfa763b61
+      - run: cargo test --manifest-path rust/quartz/qa/g217/Cargo.toml -- --test-threads=1
