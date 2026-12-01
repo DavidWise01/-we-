@@ -1,0 +1,18 @@
+name: Quartz G234 endorsement ancestry
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g234.yml'
+      - 'rust/quartz/qa/g234/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ed25b95668ed3c884e6cf49ae72566c5815ad276
+      - run: cargo test --manifest-path rust/quartz/qa/g234/Cargo.toml -- --test-threads=1 --nocapture
