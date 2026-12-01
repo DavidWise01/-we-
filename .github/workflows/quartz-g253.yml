@@ -1,0 +1,18 @@
+name: Quartz G253 streaming evidence
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g253.yml'
+      - 'rust/quartz/qa/g253/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5a219805fc29faf1b9a0e31e024432c5117cd0ca
+      - run: cargo test --release --manifest-path rust/quartz/qa/g253/Cargo.toml -- --test-threads=1 --nocapture
