@@ -1,0 +1,17 @@
+name: Quartz G203 signed session qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g203.yml'
+      - 'rust/quartz/qa/g203/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fbec35a9ae89c5ca8de728644e6fa691a9eb85d7
+      - run: cargo test --manifest-path rust/quartz/qa/g203/Cargo.toml -- --test-threads=1
