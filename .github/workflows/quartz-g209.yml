@@ -1,0 +1,17 @@
+name: Quartz G209 custody replay qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g209.yml'
+      - 'rust/quartz/qa/g209/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5cb1304dc90843b4c737ca0501f74011c175d32d
+      - run: cargo test --manifest-path rust/quartz/qa/g209/Cargo.toml -- --test-threads=1
