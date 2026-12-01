@@ -1,0 +1,18 @@
+name: Quartz G252 raw interruption evidence
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g252.yml'
+      - 'rust/quartz/qa/g252/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ceb3942bcd5e39adaf616770ef12ecfa246c29a5
+      - run: cargo test --release --manifest-path rust/quartz/qa/g252/Cargo.toml -- --test-threads=1 --nocapture
