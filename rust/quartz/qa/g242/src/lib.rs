@@ -1,0 +1,2448 @@
+//! G214 exclusive library mutation facade.
+//! ```compile_fail
+//! use quartz_g242::IntentGuard;
+//! ```
+//! ```compile_fail
+//! use quartz_g242::append_custody;
+//! ```
+//! ```compile_fail
+//! use quartz_g242::{Store, AnchoredSessions};
+//! ```
+//! ```compile_fail
+//! use quartz_g242::Custodied;
+//! ```
+
+//! ```compile_fail
+//! use quartz_g242::Sovereign;
+//! ```
+
+//! ```compile_fail
+//! use quartz_g242::Directory;
+//! ```
+
+//! ```compile_fail
+//! use quartz_g242::Pending;
+//! let _ = Pending::reconcile_commit;
+//! ```
+
+#![allow(dead_code)]
+mod internal {
+//! G202 coherent cooperative observation candidate. .dlw
+//! Receipt is a digest, not signed authority or proof of physical atomicity.
+use ed25519_dalek::{Signature,VerifyingKey};
+use sha2::{Digest as _,Sha256};
+use std::{fs::{File,OpenOptions},io::{self,Read,Write,Seek,SeekFrom},path::Path};
+pub type Hash=[u8;32];
+const LIMIT:usize=768;
+const MAX_RECORDS:usize=256;
+const WIDTH:usize=129;
+const MAX_FRAME:usize=1+2+MAX_RECORDS*WIDTH+64;
+pub struct Evidence{pub witness:u8,pub journal:Vec<u8>,pub signature:[u8;64]}
+#[derive(Debug,PartialEq,Eq)]pub enum Relation{Equal,Extension,Ancestor,Contradiction}
+fn bad()->io::Error{io::Error::new(io::ErrorKind::InvalidData,"witness evidence denied")}
+fn prefix(ledger:Hash,genesis:Hash,key:&VerifyingKey,journal:&[u8])->Hash{
+ let mut h=Sha256::new();h.update(b"QUARTZ/G196/PREFIX\0");h.update(ledger);h.update(genesis);h.update(key.as_bytes());h.update(journal);h.finalize().into()
+}
+pub fn message(ledger:Hash,genesis:Hash,key:&VerifyingKey,journal:&[u8])->Vec<u8>{
+ let mut m=b"QUARTZ/G197/WITNESS\0".to_vec();m.extend(ledger);m.extend(genesis);m.extend(key.as_bytes());m.extend(((journal.len()/WIDTH) as u16).to_be_bytes());m.extend(prefix(ledger,genesis,key,journal));m
+}
+pub fn relation(a:&[u8],b:&[u8])->Relation{
+ if a==b{Relation::Equal}else if b.starts_with(a){Relation::Extension}else if a.starts_with(b){Relation::Ancestor}else{Relation::Contradiction}
+}
+fn journal_valid(ledger:Hash,genesis:Hash,key:&VerifyingKey,bytes:&[u8])->bool{
+ if bytes.len()%WIDTH!=0||bytes.len()>MAX_RECORDS*WIDTH{return false}
+ let mut head=genesis;let mut pending=None;
+ for(i,r)in bytes.chunks_exact(WIDTH).enumerate(){
+  let mut m=b"QUARTZ/G195\0".to_vec();m.extend(ledger);m.extend((i as u64).to_be_bytes());m.extend(&r[..65]);
+  let sig:[u8;64]=r[65..].try_into().unwrap();
+  if key.verify_strict(&m,&Signature::from_bytes(&sig)).is_err(){return false}
+  let prev:Hash=r[1..33].try_into().unwrap();let next:Hash=r[33..65].try_into().unwrap();
+  if prev!=head||next==head||next==[0;32]{return false}
+  match(r[0],pending){(1,None)=>pending=Some(next),(2,Some(p))if p==next=>{head=next;pending=None},(3,Some(p))if p==next=>pending=None,_=>return false}
+ }
+ true
+}
+#[derive(Clone,Debug)]
+pub struct Anchor{pub receipts:u16,pub digest:Hash,pub signature:[u8;64]}
+fn archive_digest(rows:&[Evidence])->Hash{
+ let mut h=Sha256::new();h.update(b"QUARTZ/G199/ARCHIVE\0");
+ for e in rows{h.update([e.witness]);h.update(((e.journal.len()/WIDTH)as u16).to_be_bytes());h.update(&e.journal);h.update(e.signature);}
+ h.finalize().into()
+}
+#[derive(Clone,Debug)]
+pub struct JournalPin{pub records:u16,pub digest:Hash,pub signature:[u8;64]}
+pub fn journal_pin_message(ledger:Hash,genesis:Hash,key:&VerifyingKey,n:u16,digest:Hash)->Vec<u8>{
+ let mut m=b"QUARTZ/G196/CHECKPOINT\0".to_vec();m.extend(ledger);m.extend(genesis);m.extend(key.as_bytes());m.extend(n.to_be_bytes());m.extend(digest);m
+}
+pub struct Store{file:File,keys:[VerifyingKey;3],ledger:Hash,genesis:Hash,journal_key:VerifyingKey,rows:Vec<Evidence>,poisoned:bool}
+impl Store{
+ fn open_unpinned(path:&Path,keys:[VerifyingKey;3],ledger:Hash,genesis:Hash,journal_key:VerifyingKey)->io::Result<Self>{
+  if ledger==[0;32]||genesis==[0;32]||journal_key.is_weak()||keys.iter().any(|k|k.is_weak()||*k==journal_key)||keys[0]==keys[1]||keys[0]==keys[2]||keys[1]==keys[2]{return Err(bad())}
+  let file=OpenOptions::new().read(true).append(true).open(path)?;file.try_lock().map_err(io::Error::from)?;Self::replay(file,keys,ledger,genesis,journal_key)
+ }
+ fn replay(mut file:File,keys:[VerifyingKey;3],ledger:Hash,genesis:Hash,journal_key:VerifyingKey)->io::Result<Self>{
+  file.seek(SeekFrom::Start(0))?;
+  let mut s=Self{file,keys,ledger,genesis,journal_key,rows:Vec::new(),poisoned:false};
+  loop{
+   let mut h=[0;3];if s.file.read(&mut h[..1])?==0{break} s.file.read_exact(&mut h[1..])?;
+   let n=u16::from_be_bytes([h[1],h[2]]) as usize;if n>MAX_RECORDS||s.rows.len()>=LIMIT{return Err(bad())}
+   let mut journal=vec![0;n*WIDTH];s.file.read_exact(&mut journal)?;let mut signature=[0;64];s.file.read_exact(&mut signature)?;
+   let e=Evidence{witness:h[0],journal,signature};s.validate(&e)?;s.rows.push(e);
+  }Ok(s)
+ }
+ fn validate(&self,e:&Evidence)->io::Result<()>{
+  let k=self.keys.get(e.witness as usize).ok_or_else(bad)?;
+  if !journal_valid(self.ledger,self.genesis,&self.journal_key,&e.journal)||k.verify_strict(&message(self.ledger,self.genesis,&self.journal_key,&e.journal),&Signature::from_bytes(&e.signature)).is_err()||self.rows.iter().any(|r|r.witness==e.witness&&r.journal==e.journal){return Err(bad())}Ok(())
+ }
+ pub fn observe(&mut self,e:Evidence)->io::Result<()>{
+  if self.poisoned||self.rows.len()>=LIMIT{return Err(bad())}self.validate(&e)?;
+  let mut frame=Vec::with_capacity(MAX_FRAME);frame.push(e.witness);frame.extend(((e.journal.len()/WIDTH)as u16).to_be_bytes());frame.extend(&e.journal);frame.extend(e.signature);
+  self.poisoned=true;self.file.write_all(&frame)?;self.file.sync_all()?;self.rows.push(e);self.poisoned=false;Ok(())
+ }
+ pub fn retained(&self)->usize{self.rows.len()}
+ pub fn contradiction(&self)->bool{self.rows.iter().enumerate().any(|(i,a)|self.rows[..i].iter().any(|b|relation(&a.journal,&b.journal)==Relation::Contradiction))}
+ fn qualifies(&self,journal:&[u8],minimum:u16)->bool{
+  !self.poisoned&&self.rows.len()<LIMIT&&!self.contradiction()&&journal.len()%WIDTH==0&&journal.len()/WIDTH>=minimum as usize&&(0..3).all(|i|self.rows.iter().any(|e|e.witness==i&&e.journal==journal))
+ }
+ pub fn anchor_message(&self,n:u16,digest:Hash)->Vec<u8>{
+  let mut m=b"QUARTZ/G199/ANCHOR\0".to_vec();m.extend(self.ledger);m.extend(self.genesis);m.extend(self.journal_key.as_bytes());for k in &self.keys{m.extend(k.as_bytes());}m.extend(n.to_be_bytes());m.extend(digest);m
+ }
+ pub fn checkpoint(&self,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<Anchor>{
+  if self.poisoned{return Err(bad())}
+  let receipts=self.rows.len()as u16;let digest=archive_digest(&self.rows);
+  Ok(Anchor{receipts,digest,signature:sign(&self.anchor_message(receipts,digest))})
+ }
+ fn anchor_valid(&self,key:&VerifyingKey,pin:&Anchor,minimum:u16)->bool{
+  let n=pin.receipts as usize;
+  !key.is_weak()&&*key!=self.journal_key&&!self.keys.contains(key)&&pin.receipts>=minimum&&n<=self.rows.len()&&archive_digest(&self.rows[..n])==pin.digest&&key.verify_strict(&self.anchor_message(pin.receipts,pin.digest),&Signature::from_bytes(&pin.signature)).is_ok()
+ }
+ pub fn open(path:&Path,keys:[VerifyingKey;3],ledger:Hash,genesis:Hash,journal_key:VerifyingKey,anchor_key:&VerifyingKey,pin:&Anchor,minimum:u16)->io::Result<Self>{
+  let s=Self::open_unpinned(path,keys,ledger,genesis,journal_key)?;
+  if !s.anchor_valid(anchor_key,pin,minimum){return Err(bad())}Ok(s)
+ }
+ pub fn admitted(&self,journal:&[u8],journal_key:&VerifyingKey,journal_pin:&JournalPin,journal_minimum:u16,archive_key:&VerifyingKey,archive_pin:&Anchor,archive_minimum:u16)->bool{
+  let n=journal_pin.records as usize;
+  // Both authority roles distinct from one another, writer and witnesses.
+  if journal_key.is_weak()||*journal_key==self.journal_key||journal_key==archive_key||self.keys.contains(journal_key){return false}
+  if n>MAX_RECORDS||journal_pin.records<journal_minimum||journal.len()!=n*WIDTH||n%2!=0{return false}
+  if self.rows.iter().any(|e|!journal.starts_with(&e.journal)){return false}
+  journal_key.verify_strict(&journal_pin_message(self.ledger,self.genesis,&self.journal_key,journal_pin.records,journal_pin.digest),&Signature::from_bytes(&journal_pin.signature)).is_ok()
+  &&prefix(self.ledger,self.genesis,&self.journal_key,journal)==journal_pin.digest
+  &&archive_pin.receipts as usize==self.rows.len()&&self.anchor_valid(archive_key,archive_pin,archive_minimum)
+  &&self.qualifies(journal,journal_minimum)
+ }
+}
+pub struct Trust<'a>{pub witnesses:[VerifyingKey;3],pub ledger:Hash,pub genesis:Hash,pub writer:VerifyingKey,pub journal_authority:&'a VerifyingKey,pub journal_pin:&'a JournalPin,pub journal_minimum:u16,pub archive_authority:&'a VerifyingKey,pub archive_pin:&'a Anchor,pub archive_minimum:u16}
+#[derive(Debug,PartialEq,Eq)]
+pub struct Observation{pub session:Hash,pub journal:Hash,pub archive:Hash,pub receipt:Hash}
+fn read_bounded(file:&mut File,max:usize)->io::Result<Vec<u8>>{
+ file.seek(SeekFrom::Start(0))?;let mut b=Vec::new();file.take((max+1)as u64).read_to_end(&mut b)?;if b.len()>max{return Err(bad())}Ok(b)
+}
+fn hash(b:&[u8])->Hash{Sha256::digest(b).into()}
+fn replay_digest(rows:&[Evidence])->Hash{
+ let mut h=Sha256::new();for e in rows{h.update([e.witness]);h.update(((e.journal.len()/WIDTH)as u16).to_be_bytes());h.update(&e.journal);h.update(e.signature);}h.finalize().into()
+}
+pub fn observe_pair(journal:&Path,archive:&Path,session:Hash,t:&Trust<'_>)->io::Result<Observation>{
+ observe_inner(journal,archive,session,t,||Ok(()))
+}
+fn observe_inner(journal:&Path,archive:&Path,session:Hash,t:&Trust<'_>,between:impl FnOnce()->io::Result<()>)->io::Result<Observation>{
+ if session==[0;32]||t.ledger==[0;32]||t.genesis==[0;32]||t.writer.is_weak()||t.witnesses.iter().any(|k|k.is_weak()||*k==t.writer)||t.witnesses[0]==t.witnesses[1]||t.witnesses[0]==t.witnesses[2]||t.witnesses[1]==t.witnesses[2]{return Err(bad())}
+ let mut jf=File::open(journal)?;jf.try_lock_shared().map_err(io::Error::from)?;
+ let mut af=File::open(archive)?;af.try_lock_shared().map_err(io::Error::from)?;
+ let j=read_bounded(&mut jf,MAX_RECORDS*WIDTH)?;
+ let a=read_bounded(&mut af,LIMIT*MAX_FRAME)?;
+ let mut s=Store::replay(af,t.witnesses,t.ledger,t.genesis,t.writer)?;
+ if replay_digest(&s.rows)!=hash(&a)||!s.admitted(&j,t.journal_authority,t.journal_pin,t.journal_minimum,t.archive_authority,t.archive_pin,t.archive_minimum){return Err(bad())}
+ between()?;
+ if read_bounded(&mut jf,MAX_RECORDS*WIDTH)?!=j||read_bounded(&mut s.file,LIMIT*MAX_FRAME)?!=a{return Err(bad())}
+ let jh=hash(&j);let ah=hash(&a);
+ let mut h=Sha256::new();h.update(b"QUARTZ/G202/OBSERVE\0");h.update(session);h.update(t.ledger);h.update(t.genesis);h.update(t.writer.as_bytes());for k in &t.witnesses{h.update(k.as_bytes())}h.update(t.journal_authority.as_bytes());h.update(t.archive_authority.as_bytes());h.update(jh);h.update(ah);h.update(t.journal_pin.records.to_be_bytes());h.update(t.journal_pin.digest);h.update(t.journal_pin.signature);h.update(t.journal_minimum.to_be_bytes());h.update(t.archive_pin.receipts.to_be_bytes());h.update(t.archive_pin.digest);h.update(t.archive_pin.signature);h.update(t.archive_minimum.to_be_bytes());
+ Ok(Observation{session,journal:jh,archive:ah,receipt:h.finalize().into()})
+}
+
+// G203: signature binds all observation fields and the verifier's challenge.
+pub struct SignedObservation{pub observation:Observation,pub signature:[u8;64]}
+fn signed_message(o:&Observation,context:Hash)->Vec<u8>{
+ let mut m=b"QUARTZ/G203/RECEIPT\0".to_vec();m.extend(context);m.extend(o.session);m.extend(o.journal);m.extend(o.archive);m.extend(o.receipt);m
+}
+pub struct Sessions{observer:VerifyingKey,context:Hash,issued:std::collections::BTreeSet<Hash>,used:std::collections::BTreeSet<Hash>}
+impl Sessions{
+ pub fn new(observer:VerifyingKey,t:&Trust<'_>)->io::Result<Self>{
+ if observer.is_weak()||observer==t.writer||t.witnesses.contains(&observer)||observer==*t.journal_authority||observer==*t.archive_authority{return Err(bad())}
+ let mut h=Sha256::new();h.update(b"QUARTZ/G203/CONTEXT\0");h.update(t.ledger);h.update(t.genesis);h.update(t.writer.as_bytes());for k in &t.witnesses{h.update(k.as_bytes())}h.update(t.journal_authority.as_bytes());h.update(t.archive_authority.as_bytes());h.update(observer.as_bytes());h.update(t.journal_pin.records.to_be_bytes());h.update(t.journal_pin.digest);h.update(t.journal_pin.signature);h.update(t.journal_minimum.to_be_bytes());h.update(t.archive_pin.receipts.to_be_bytes());h.update(t.archive_pin.digest);h.update(t.archive_pin.signature);h.update(t.archive_minimum.to_be_bytes());
+ Ok(Self{observer,context:h.finalize().into(),issued:Default::default(),used:Default::default()})
+ }
+ // Caller supplies unpredictable challenge from a trusted source.
+ pub fn issue(&mut self,session:Hash)->io::Result<()>{
+ if session==[0;32]||self.issued.len()>=8192||!self.issued.insert(session){return Err(bad())}Ok(())
+ }
+ pub fn sign_observation(&self,journal:&Path,archive:&Path,session:Hash,t:&Trust<'_>,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<SignedObservation>{
+ if Self::new(self.observer,t)?.context!=self.context||!self.issued.contains(&session)||self.used.contains(&session){return Err(bad())}
+ let observation=observe_pair(journal,archive,session,t)?;let signature=sign(&signed_message(&observation,self.context));
+ self.observer.verify_strict(&signed_message(&observation,self.context),&Signature::from_bytes(&signature)).map_err(|_|bad())?;
+ Ok(SignedObservation{observation,signature})
+ }
+ pub fn consume(&mut self,expected:Hash,r:&SignedObservation)->io::Result<()>{
+ if expected!=r.observation.session||!self.issued.contains(&expected)||self.used.contains(&expected){return Err(bad())}
+ self.observer.verify_strict(&signed_message(&r.observation,self.context),&Signature::from_bytes(&r.signature)).map_err(|_|bad())?;
+ self.used.insert(expected);Ok(())
+ }
+}
+
+
+const SESSION_WIDTH:usize=225;
+const SESSION_LIMIT:usize=8192;
+pub struct DurableSessions{file:File,inner:Sessions,authority:VerifyingKey,head:Hash,count:u64,poisoned:bool}
+fn session_message(context:Hash,authority:&VerifyingKey,index:u64,head:Hash,body:&[u8])->Vec<u8>{
+ let mut m=b"QUARTZ/G204/SESSION\0".to_vec();m.extend(context);m.extend(authority.as_bytes());m.extend(index.to_be_bytes());m.extend(head);m.extend(body);m
+}
+impl DurableSessions{
+ pub fn open(path:&Path,observer:VerifyingKey,authority:VerifyingKey,t:&Trust<'_>)->io::Result<Self>{
+ if authority.is_weak()||authority==observer||authority==t.writer||t.witnesses.contains(&authority)||authority==*t.journal_authority||authority==*t.archive_authority{return Err(bad())}
+ let inner=Sessions::new(observer,t)?;
+ let mut file=OpenOptions::new().read(true).append(true).open(path)?;file.try_lock().map_err(io::Error::from)?;
+ let bytes=read_bounded(&mut file,2*SESSION_LIMIT*SESSION_WIDTH)?;
+ if bytes.len()%SESSION_WIDTH!=0{return Err(bad())}
+ let mut s=Self{file,inner,authority,head:[0;32],count:0,poisoned:false};
+ for row in bytes.chunks_exact(SESSION_WIDTH){
+ let sig:[u8;64]=row[161..].try_into().map_err(|_|bad())?;
+ s.authority.verify_strict(&session_message(s.inner.context,&s.authority,s.count,s.head,&row[..161]),&Signature::from_bytes(&sig)).map_err(|_|bad())?;
+ let id:Hash=row[1..33].try_into().map_err(|_|bad())?;
+ match row[0]{
+ 1 if row[33..161].iter().all(|b|*b==0)=>s.inner.issue(id)?,
+ 2=>{let o=Observation{session:id,journal:row[33..65].try_into().unwrap(),archive:row[65..97].try_into().unwrap(),receipt:row[97..129].try_into().unwrap()};
+ // Consumption record retains the digest of the verified observer signature.
+ if !s.inner.issued.contains(&id)||s.inner.used.contains(&id)||row[129..161].iter().all(|b|*b==0){return Err(bad())}let _=o;s.inner.used.insert(id);},
+ _=>return Err(bad())
+ }
+ s.head=hash(row);s.count+=1;
+ }
+ Ok(s)
+ }
+ fn append(&mut self,body:[u8;161],sign:impl FnOnce(&[u8])->[u8;64])->io::Result<()>{
+ if self.poisoned||self.count>=2*SESSION_LIMIT as u64{return Err(bad())}
+ let m=session_message(self.inner.context,&self.authority,self.count,self.head,&body);let sig=sign(&m);
+ self.authority.verify_strict(&m,&Signature::from_bytes(&sig)).map_err(|_|bad())?;
+ let mut row=[0;SESSION_WIDTH];row[..161].copy_from_slice(&body);row[161..].copy_from_slice(&sig);
+ self.poisoned=true;self.file.write_all(&row)?;self.file.sync_all()?;self.head=hash(&row);self.count+=1;self.poisoned=false;Ok(())
+ }
+ pub fn issue(&mut self,id:Hash,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<()>{
+ if id==[0;32]||self.inner.issued.len()>=SESSION_LIMIT||self.inner.issued.contains(&id){return Err(bad())}
+ let mut body=[0;161];body[0]=1;body[1..33].copy_from_slice(&id);self.append(body,sign)?;self.inner.issue(id)
+ }
+ pub fn sign_observation(&self,journal:&Path,archive:&Path,id:Hash,t:&Trust<'_>,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<SignedObservation>{
+ if self.poisoned{return Err(bad())}self.inner.sign_observation(journal,archive,id,t,sign)
+ }
+ pub fn consume(&mut self,id:Hash,r:&SignedObservation,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<()>{
+ if id!=r.observation.session||!self.inner.issued.contains(&id)||self.inner.used.contains(&id){return Err(bad())}
+ self.inner.observer.verify_strict(&signed_message(&r.observation,self.inner.context),&Signature::from_bytes(&r.signature)).map_err(|_|bad())?;
+ let mut body=[0;161];body[0]=2;body[1..33].copy_from_slice(&id);body[33..65].copy_from_slice(&r.observation.journal);body[65..97].copy_from_slice(&r.observation.archive);body[97..129].copy_from_slice(&r.observation.receipt);body[129..161].copy_from_slice(&hash(&r.signature));self.append(body,sign)?;self.inner.used.insert(id);Ok(())
+ }
+}
+
+const ANCHORED_WIDTH:usize=257;
+const ANCHORED_LIMIT:usize=8192;
+pub struct AnchoredSessions{file:File,inner:Sessions,authority:VerifyingKey,head:Hash,count:u64,poisoned:bool,anchor_key:VerifyingKey}
+fn anchored_message(context:Hash,authority:&VerifyingKey,index:u64,head:Hash,body:&[u8])->Vec<u8>{
+ let mut m=b"QUARTZ/G205/SESSION\0".to_vec();m.extend(context);m.extend(authority.as_bytes());m.extend(index.to_be_bytes());m.extend(head);m.extend(body);m
+}
+pub struct SessionPin{pub count:u64,pub head:Hash,pub signature:[u8;64]}
+pub fn session_pin_message(context:Hash,authority:&VerifyingKey,anchor:&VerifyingKey,count:u64,head:Hash)->Vec<u8>{
+ let mut m=b"QUARTZ/G205/PIN\0".to_vec();m.extend(context);m.extend(authority.as_bytes());m.extend(anchor.as_bytes());m.extend(count.to_be_bytes());m.extend(head);m
+}
+impl AnchoredSessions{
+ fn pin_message(&self,count:u64,head:Hash)->Vec<u8>{session_pin_message(self.inner.context,&self.authority,&self.anchor_key,count,head)}
+ pub fn genesis_pin(observer:VerifyingKey,authority:&VerifyingKey,anchor:&VerifyingKey,t:&Trust<'_>,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<SessionPin>{
+ let context=Sessions::new(observer,t)?.context;let head=[0;32];let signature=sign(&session_pin_message(context,authority,anchor,0,head));Ok(SessionPin{count:0,head,signature})
+ }
+ pub fn checkpoint(&self,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<SessionPin>{
+ if self.poisoned{return Err(bad())}let signature=sign(&self.pin_message(self.count,self.head));self.anchor_key.verify_strict(&self.pin_message(self.count,self.head),&Signature::from_bytes(&signature)).map_err(|_|bad())?;Ok(SessionPin{count:self.count,head:self.head,signature})
+ }
+
+ pub fn open(path:&Path,observer:VerifyingKey,authority:VerifyingKey,t:&Trust<'_>,anchor_key:VerifyingKey,pin:&SessionPin,minimum:u64)->io::Result<Self>{
+ if authority.is_weak()||authority==observer||authority==t.writer||t.witnesses.contains(&authority)||authority==*t.journal_authority||authority==*t.archive_authority{return Err(bad())}
+ if anchor_key.is_weak()||anchor_key==authority||anchor_key==observer||anchor_key==t.writer||t.witnesses.contains(&anchor_key)||anchor_key==*t.journal_authority||anchor_key==*t.archive_authority{return Err(bad())}
+ let inner=Sessions::new(observer,t)?;
+ let mut file=OpenOptions::new().read(true).append(true).open(path)?;file.try_lock().map_err(io::Error::from)?;
+ let bytes=read_bounded(&mut file,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?;
+ if bytes.len()%ANCHORED_WIDTH!=0{return Err(bad())}
+ let mut s=Self{file,inner,authority,head:[0;32],count:0,poisoned:false,anchor_key};
+ if pin.count<minimum||pin.count> (bytes.len()/ANCHORED_WIDTH) as u64{return Err(bad())}
+ let pinned_head=if pin.count==0{[0;32]}else{hash(&bytes[(pin.count as usize-1)*ANCHORED_WIDTH..pin.count as usize*ANCHORED_WIDTH])};
+ if pinned_head!=pin.head||s.anchor_key.verify_strict(&s.pin_message(pin.count,pin.head),&Signature::from_bytes(&pin.signature)).is_err(){return Err(bad())}
+ for row in bytes.chunks_exact(ANCHORED_WIDTH){
+ let sig:[u8;64]=row[193..].try_into().map_err(|_|bad())?;
+ s.authority.verify_strict(&anchored_message(s.inner.context,&s.authority,s.count,s.head,&row[..193]),&Signature::from_bytes(&sig)).map_err(|_|bad())?;
+ let id:Hash=row[1..33].try_into().map_err(|_|bad())?;
+ match row[0]{
+ 1 if row[33..193].iter().all(|b|*b==0)=>s.inner.issue(id)?,
+ 2=>{let o=Observation{session:id,journal:row[33..65].try_into().unwrap(),archive:row[65..97].try_into().unwrap(),receipt:row[97..129].try_into().unwrap()};
+ let observer_sig:[u8;64]=row[129..193].try_into().unwrap();
+ if !s.inner.issued.contains(&id)||s.inner.used.contains(&id){return Err(bad())}
+ s.inner.observer.verify_strict(&signed_message(&o,s.inner.context),&Signature::from_bytes(&observer_sig)).map_err(|_|bad())?;s.inner.used.insert(id);},
+ _=>return Err(bad())
+ }
+ s.head=hash(row);s.count+=1;
+ }
+ Ok(s)
+ }
+ fn append(&mut self,body:[u8;193],sign:impl FnOnce(&[u8])->[u8;64])->io::Result<()>{
+ if self.poisoned||self.count>=2*ANCHORED_LIMIT as u64{return Err(bad())}
+ let m=anchored_message(self.inner.context,&self.authority,self.count,self.head,&body);let sig=sign(&m);
+ self.authority.verify_strict(&m,&Signature::from_bytes(&sig)).map_err(|_|bad())?;
+ let mut row=[0;ANCHORED_WIDTH];row[..193].copy_from_slice(&body);row[193..].copy_from_slice(&sig);
+ self.poisoned=true;self.file.write_all(&row)?;self.file.sync_all()?;self.head=hash(&row);self.count+=1;self.poisoned=false;Ok(())
+ }
+ pub fn issue(&mut self,id:Hash,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<()>{
+ if id==[0;32]||self.inner.issued.len()>=ANCHORED_LIMIT||self.inner.issued.contains(&id){return Err(bad())}
+ let mut body=[0;193];body[0]=1;body[1..33].copy_from_slice(&id);self.append(body,sign)?;self.inner.issue(id)
+ }
+ pub fn sign_observation(&self,journal:&Path,archive:&Path,id:Hash,t:&Trust<'_>,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<SignedObservation>{
+ if self.poisoned{return Err(bad())}self.inner.sign_observation(journal,archive,id,t,sign)
+ }
+ pub fn consume(&mut self,id:Hash,r:&SignedObservation,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<()>{
+ if id!=r.observation.session||!self.inner.issued.contains(&id)||self.inner.used.contains(&id){return Err(bad())}
+ self.inner.observer.verify_strict(&signed_message(&r.observation,self.inner.context),&Signature::from_bytes(&r.signature)).map_err(|_|bad())?;
+ let mut body=[0;193];body[0]=2;body[1..33].copy_from_slice(&id);body[33..65].copy_from_slice(&r.observation.journal);body[65..97].copy_from_slice(&r.observation.archive);body[97..129].copy_from_slice(&r.observation.receipt);body[129..193].copy_from_slice(&r.signature);self.append(body,sign)?;self.inner.used.insert(id);Ok(())
+ }
+}
+
+
+
+#[derive(Debug,PartialEq,Eq)]
+pub enum Disposition{Unknown,Issued,Quarantined,Acknowledged}
+pub struct Quarantine{inner:AnchoredSessions,pinned:u64,consumed:std::collections::BTreeMap<Hash,u64>}
+impl Quarantine{
+ pub fn open(path:&Path,observer:VerifyingKey,authority:VerifyingKey,t:&Trust<'_>,anchor:VerifyingKey,pin:&SessionPin,minimum:u64)->io::Result<Self>{
+ let mut inner=AnchoredSessions::open(path,observer,authority,t,anchor,pin,minimum)?;
+ let bytes=read_bounded(&mut inner.file,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?;
+ if bytes.len()!=inner.count as usize*ANCHORED_WIDTH{return Err(bad())}
+ let mut consumed=std::collections::BTreeMap::new();
+ for(i,row)in bytes.chunks_exact(ANCHORED_WIDTH).enumerate(){if row[0]==2{consumed.insert(row[1..33].try_into().map_err(|_|bad())?,i as u64+1);}}
+ if consumed.len()!=inner.inner.used.len(){return Err(bad())}
+ Ok(Self{inner,pinned:pin.count,consumed})
+ }
+ pub fn disposition(&self,id:Hash)->io::Result<Disposition>{
+ if self.inner.poisoned{return Err(bad())}
+ Ok(match self.consumed.get(&id){Some(n) if *n<=self.pinned=>Disposition::Acknowledged,Some(_)=>Disposition::Quarantined,None if self.inner.inner.issued.contains(&id)=>Disposition::Issued,None=>Disposition::Unknown})
+ }
+ pub fn issue(&mut self,id:Hash,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<()>{
+ if self.pinned!=self.inner.count{return Err(bad())}self.inner.issue(id,sign)
+ }
+ pub fn sign_observation(&self,journal:&Path,archive:&Path,id:Hash,t:&Trust<'_>,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<SignedObservation>{
+ if self.pinned!=self.inner.count{return Err(bad())}self.inner.sign_observation(journal,archive,id,t,sign)
+ }
+ pub fn consume_local(&mut self,id:Hash,r:&SignedObservation,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<Disposition>{
+ if self.pinned!=self.inner.count{return Err(bad())}
+ self.inner.consume(id,r,sign)?;self.consumed.insert(id,self.inner.count);Ok(Disposition::Quarantined)
+ }
+ pub fn candidate(&self,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<SessionPin>{self.inner.checkpoint(sign)}
+ // This accepts a signed pin, not proof of remote storage or custody.
+ pub fn acknowledge(&mut self,pin:&SessionPin)->io::Result<()>{
+ if self.inner.poisoned||pin.count!=self.inner.count||pin.count<self.pinned||pin.head!=self.inner.head{return Err(bad())}
+ self.inner.anchor_key.verify_strict(&self.inner.pin_message(pin.count,pin.head),&Signature::from_bytes(&pin.signature)).map_err(|_|bad())?;
+ self.pinned=pin.count;Ok(())
+ }
+}
+
+
+#[derive(Clone,Debug)]
+pub struct CustodyReceipt{pub predecessor:Hash,pub count:u64,pub head:Hash,pub signature:[u8;64]}
+pub struct Custodied{q:Quarantine,custodian:VerifyingKey,tip:Hash}
+fn custody_message(context:Hash,custodian:&VerifyingKey,pin:&SessionPin,previous:Hash)->Vec<u8>{
+ let mut m=b"QUARTZ/G207/CUSTODY\0".to_vec();m.extend(context);m.extend(custodian.as_bytes());m.extend(previous);m.extend(pin.count.to_be_bytes());m.extend(pin.head);m.extend(pin.signature);m
+}
+fn custody_digest(r:&CustodyReceipt)->Hash{
+ let mut h=Sha256::new();h.update(b"QUARTZ/G207/RECEIPT\0");h.update(r.predecessor);h.update(r.count.to_be_bytes());h.update(r.head);h.update(r.signature);h.finalize().into()
+}
+impl Custodied{
+ pub fn open(path:&Path,observer:VerifyingKey,authority:VerifyingKey,t:&Trust<'_>,anchor:VerifyingKey,pin:&SessionPin,minimum:u64,custodian:VerifyingKey,receipt:&CustodyReceipt,expected_receipt:Hash)->io::Result<Self>{
+ if custodian.is_weak()||custodian==observer||custodian==authority||custodian==anchor||custodian==t.writer||t.witnesses.contains(&custodian)||custodian==*t.journal_authority||custodian==*t.archive_authority{return Err(bad())}
+ let q=Quarantine::open(path,observer,authority,t,anchor,pin,minimum)?;
+ if receipt.count!=pin.count||receipt.head!=pin.head||custody_digest(receipt)!=expected_receipt{return Err(bad())}
+ custodian.verify_strict(&custody_message(q.inner.inner.context,&custodian,pin,receipt.predecessor),&Signature::from_bytes(&receipt.signature)).map_err(|_|bad())?;
+ Ok(Self{q,custodian,tip:expected_receipt})
+ }
+ pub fn receipt_message(&self,pin:&SessionPin)->io::Result<Vec<u8>>{
+ if self.q.inner.poisoned||pin.count!=self.q.inner.count||pin.count!=self.q.pinned+1||pin.head!=self.q.inner.head{return Err(bad())}
+ self.q.inner.anchor_key.verify_strict(&self.q.inner.pin_message(pin.count,pin.head),&Signature::from_bytes(&pin.signature)).map_err(|_|bad())?;
+ Ok(custody_message(self.q.inner.inner.context,&self.custodian,pin,self.tip))
+ }
+ pub fn acknowledge(&mut self,pin:&SessionPin,r:&CustodyReceipt)->io::Result<Hash>{
+ let message=self.receipt_message(pin)?;
+ if r.predecessor!=self.tip||r.count!=pin.count||r.head!=pin.head{return Err(bad())}
+ self.custodian.verify_strict(&message,&Signature::from_bytes(&r.signature)).map_err(|_|bad())?;
+ self.q.acknowledge(pin)?;self.tip=custody_digest(r);Ok(self.tip)
+ }
+ pub fn issue(&mut self,id:Hash,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<()>{self.q.issue(id,sign)}
+ pub fn sign_observation(&self,journal:&Path,archive:&Path,id:Hash,t:&Trust<'_>,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<SignedObservation>{self.q.sign_observation(journal,archive,id,t,sign)}
+ pub fn consume_local(&mut self,id:Hash,r:&SignedObservation,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<Disposition>{self.q.consume_local(id,r,sign)}
+ pub fn candidate(&self,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<SessionPin>{self.q.candidate(sign)}
+ pub fn disposition(&self,id:Hash)->io::Result<Disposition>{self.q.disposition(id)}
+}
+pub fn receipt_digest(r:&CustodyReceipt)->Hash{custody_digest(r)}
+pub fn genesis_custody_message(observer:VerifyingKey,t:&Trust<'_>,custodian:&VerifyingKey,pin:&SessionPin)->io::Result<Vec<u8>>{
+ if pin.count!=0||pin.head!=[0;32]{return Err(bad())}
+ Ok(custody_message(Sessions::new(observer,t)?.context,custodian,pin,[0;32]))
+}
+
+
+pub const CUSTODY_CHAIN_LIMIT:usize=2*ANCHORED_LIMIT+1;
+pub struct CustodyEntry{pub pin:SessionPin,pub receipt:CustodyReceipt}
+#[derive(Debug,PartialEq,Eq)]
+pub struct ChainReport{pub acknowledged:u64,pub local_records:u64,pub tip:Hash,pub unanchored:u64}
+/// Read-only verification over one bounded immutable byte capture.
+/// Caller supplies the trusted tip and minimum; this does not discover freshness.
+pub fn replay_custody(bytes:&[u8],entries:&[CustodyEntry],observer:VerifyingKey,authority:VerifyingKey,t:&Trust<'_>,anchor:VerifyingKey,custodian:VerifyingKey,expected_tip:Hash,minimum:u64)->io::Result<ChainReport>{
+ let roles=[t.writer,t.witnesses[0],t.witnesses[1],t.witnesses[2],*t.journal_authority,*t.archive_authority,observer,authority,anchor,custodian];
+ if roles.iter().enumerate().any(|(i,k)|k.is_weak()||roles[..i].contains(k))||t.ledger==[0;32]||t.genesis==[0;32]{return Err(bad())}
+ if bytes.len()>2*ANCHORED_LIMIT*ANCHORED_WIDTH||bytes.len()%ANCHORED_WIDTH!=0||entries.is_empty()||entries.len()>CUSTODY_CHAIN_LIMIT{return Err(bad())}
+ let local=(bytes.len()/ANCHORED_WIDTH)as u64;let acknowledged=(entries.len()-1)as u64;
+ if acknowledged<minimum||acknowledged>local||local-acknowledged>1{return Err(bad())}
+ let mut state=Sessions::new(observer,t)?;let mut head=[0;32];let mut tip=[0;32];
+ for i in 0..=local as usize{
+ if i>0{
+ let row=&bytes[(i-1)*ANCHORED_WIDTH..i*ANCHORED_WIDTH];let sig:[u8;64]=row[193..].try_into().map_err(|_|bad())?;
+ authority.verify_strict(&anchored_message(state.context,&authority,(i-1)as u64,head,&row[..193]),&Signature::from_bytes(&sig)).map_err(|_|bad())?;
+ let id:Hash=row[1..33].try_into().unwrap();
+ match row[0]{
+ 1 if row[33..193].iter().all(|b|*b==0)=>state.issue(id)?,
+ 2=>{let observation=Observation{session:id,journal:row[33..65].try_into().unwrap(),archive:row[65..97].try_into().unwrap(),receipt:row[97..129].try_into().unwrap()};let signature=row[129..193].try_into().unwrap();state.consume(id,&SignedObservation{observation,signature})?;},
+ _=>return Err(bad())
+ }
+ head=hash(row);
+ }
+ if let Some(e)=entries.get(i){
+ if e.pin.count!=i as u64||e.pin.head!=head||e.receipt.count!=e.pin.count||e.receipt.head!=head||e.receipt.predecessor!=tip{return Err(bad())}
+ anchor.verify_strict(&session_pin_message(state.context,&authority,&anchor,e.pin.count,head),&Signature::from_bytes(&e.pin.signature)).map_err(|_|bad())?;
+ custodian.verify_strict(&custody_message(state.context,&custodian,&e.pin,tip),&Signature::from_bytes(&e.receipt.signature)).map_err(|_|bad())?;
+ tip=custody_digest(&e.receipt);
+ }
+ }
+ if tip!=expected_tip{return Err(bad())}
+ Ok(ChainReport{acknowledged,local_records:local,tip,unanchored:local-acknowledged})
+}
+
+
+pub const CUSTODY_WIDTH:usize=200;
+// Canonical frame: count(8), head(32), checkpoint signature(64),
+// predecessor receipt digest(32), custody signature(64).
+pub fn encode_custody(e:&CustodyEntry)->io::Result<[u8;CUSTODY_WIDTH]>{
+ if e.pin.count!=e.receipt.count||e.pin.head!=e.receipt.head{return Err(bad())}
+ let mut b=[0;CUSTODY_WIDTH];b[..8].copy_from_slice(&e.pin.count.to_be_bytes());b[8..40].copy_from_slice(&e.pin.head);b[40..104].copy_from_slice(&e.pin.signature);b[104..136].copy_from_slice(&e.receipt.predecessor);b[136..].copy_from_slice(&e.receipt.signature);Ok(b)
+}
+pub fn decode_custody(bytes:&[u8])->io::Result<Vec<CustodyEntry>>{
+ if bytes.is_empty()||bytes.len()%CUSTODY_WIDTH!=0||bytes.len()>CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH{return Err(bad())}
+ let mut entries=Vec::with_capacity(bytes.len()/CUSTODY_WIDTH);
+ for (i,b) in bytes.chunks_exact(CUSTODY_WIDTH).enumerate(){
+ let count=u64::from_be_bytes(b[..8].try_into().unwrap());if count!=i as u64{return Err(bad())}
+ let head:Hash=b[8..40].try_into().unwrap();
+ entries.push(CustodyEntry{pin:SessionPin{count,head,signature:b[40..104].try_into().unwrap()},receipt:CustodyReceipt{count,head,predecessor:b[104..136].try_into().unwrap(),signature:b[136..].try_into().unwrap()}});
+ }
+ Ok(entries)
+}
+pub struct ArchiveTrust<'a>{pub observer:VerifyingKey,pub authority:VerifyingKey,pub trust:&'a Trust<'a>,pub anchor:VerifyingKey,pub custodian:VerifyingKey}
+impl ArchiveTrust<'_>{
+ fn replay(&self,sessions:&[u8],archive:&[u8],tip:Hash,min:u64)->io::Result<ChainReport>{
+ let entries=decode_custody(archive)?;replay_custody(sessions,&entries,self.observer,self.authority,self.trust,self.anchor,self.custodian,tip,min)
+ }
+}
+pub fn recover_archive(session_path:&Path,archive_path:&Path,t:&ArchiveTrust<'_>,tip:Hash,min:u64)->io::Result<ChainReport>{
+ let mut s=File::open(session_path)?;s.try_lock_shared().map_err(io::Error::from)?;
+ let mut a=File::open(archive_path)?;a.try_lock_shared().map_err(io::Error::from)?;
+ let sb=read_bounded(&mut s,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?;
+ let ab=read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?;
+ let report=t.replay(&sb,&ab,tip,min)?;
+ if read_bounded(&mut s,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?!=sb||read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?!=ab{return Err(bad())}Ok(report)
+}
+/// Append a single authenticated entry. Previous tip and minimum are external trust inputs.
+/// Empty archive initialization requires a valid genesis entry and zero previous tip.
+pub fn append_custody(session_path:&Path,archive_path:&Path,t:&ArchiveTrust<'_>,previous:Hash,minimum:u64,entry:&CustodyEntry)->io::Result<ChainReport>{
+ let mut s=File::open(session_path)?;s.try_lock_shared().map_err(io::Error::from)?;
+ let mut a=OpenOptions::new().read(true).append(true).open(archive_path)?;a.try_lock().map_err(io::Error::from)?;
+ let sb=read_bounded(&mut s,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?;
+ let ab=read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?;
+ if ab.is_empty(){if previous!=[0;32]||minimum!=0||entry.pin.count!=0{return Err(bad())}}
+ else{let old=t.replay(&sb,&ab,previous,minimum)?;if old.unanchored!=1||entry.pin.count!=old.acknowledged+1{return Err(bad())}}
+ if ab.len()>=CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH||entry.receipt.predecessor!=previous{return Err(bad())}
+ let frame=encode_custody(entry)?;let mut next=ab.clone();next.extend(frame);
+ let report=t.replay(&sb,&next,custody_digest(&entry.receipt),minimum)?;
+ if report.unanchored!=0||read_bounded(&mut s,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?!=sb||read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?!=ab{return Err(bad())}
+ a.write_all(&frame)?;a.sync_all()?;
+ if read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?!=next{return Err(bad())}
+ Ok(report)
+}
+
+
+#[derive(Clone,Debug)]
+pub struct TransactionIntent{pub session:Hash,pub count:u64,pub prior_tip:Hash,pub next_tip:Hash,pub before_session:Hash,pub after_session:Hash,pub before_archive:Hash,pub after_archive:Hash,pub signature:[u8;64]}
+#[derive(Debug,PartialEq,Eq)]
+pub enum RecoveryClass{Prepared,SessionOnly,LocalComplete,Published,Quarantine}
+fn intent_message(t:&ArchiveTrust<'_>,i:&TransactionIntent)->io::Result<Vec<u8>>{
+ let context=Sessions::new(t.observer,t.trust)?.context;
+ let mut m=b"QUARTZ/G211/INTENT\0".to_vec();m.extend(context);m.extend(t.authority.as_bytes());m.extend(t.anchor.as_bytes());m.extend(t.custodian.as_bytes());m.extend(i.session);m.extend(i.count.to_be_bytes());m.extend(i.prior_tip);m.extend(i.next_tip);m.extend(i.before_session);m.extend(i.after_session);m.extend(i.before_archive);m.extend(i.after_archive);Ok(m)
+}
+pub fn prepare_intent(t:&ArchiveTrust<'_>,before_s:&[u8],after_s:&[u8],before_a:&[u8],after_a:&[u8],prior:Hash,next:Hash,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<TransactionIntent>{
+ let old=t.replay(before_s,before_a,prior,0)?;let new=t.replay(after_s,after_a,next,old.acknowledged+1)?;
+ if old.unanchored!=0||new.unanchored!=0||new.acknowledged!=old.acknowledged+1||after_s.len()!=before_s.len()+ANCHORED_WIDTH||!after_s.starts_with(before_s)||after_a.len()!=before_a.len()+CUSTODY_WIDTH||!after_a.starts_with(before_a){return Err(bad())}
+ let mut i=TransactionIntent{session:after_s[before_s.len()+1..before_s.len()+33].try_into().unwrap(),count:new.acknowledged,prior_tip:prior,next_tip:next,before_session:hash(before_s),after_session:hash(after_s),before_archive:hash(before_a),after_archive:hash(after_a),signature:[0;64]};
+ let m=intent_message(t,&i)?;i.signature=sign(&m);t.authority.verify_strict(&m,&Signature::from_bytes(&i.signature)).map_err(|_|bad())?;Ok(i)
+}
+/// Evidence classification only: no automatic retry, repair or write.
+/// Published tip is supplied by the caller from a trusted external source.
+pub fn classify_transaction(t:&ArchiveTrust<'_>,i:&TransactionIntent,s:&[u8],a:&[u8],published:Hash)->io::Result<RecoveryClass>{
+ t.authority.verify_strict(&intent_message(t,i)?,&Signature::from_bytes(&i.signature)).map_err(|_|bad())?;
+ if i.count==0||i.count>2*ANCHORED_LIMIT as u64||s.len()>2*ANCHORED_LIMIT*ANCHORED_WIDTH||a.len()>CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH{return Ok(RecoveryClass::Quarantine)}
+ let sh=hash(s);let ah=hash(a);
+ let before_s=sh==i.before_session;let after_s=sh==i.after_session;let before_a=ah==i.before_archive;let after_a=ah==i.after_archive;
+ let (tip,min,class)=if published==i.prior_tip&&before_s&&before_a{(i.prior_tip,i.count-1,RecoveryClass::Prepared)}
+ else if published==i.prior_tip&&after_s&&before_a{(i.prior_tip,i.count-1,RecoveryClass::SessionOnly)}
+ else if published==i.prior_tip&&after_s&&after_a{(i.next_tip,i.count,RecoveryClass::LocalComplete)}
+ else if published==i.next_tip&&after_s&&after_a{(i.next_tip,i.count,RecoveryClass::Published)}
+ else{return Ok(RecoveryClass::Quarantine)};
+ let report=match t.replay(s,a,tip,min){Ok(r)=>r,Err(_)=>return Ok(RecoveryClass::Quarantine)};
+ let expected_pending=if class==RecoveryClass::SessionOnly{1}else{0};
+ if report.acknowledged!=min||report.unanchored!=expected_pending{return Ok(RecoveryClass::Quarantine)}
+ if after_s&&s[s.len()-ANCHORED_WIDTH+1..s.len()-ANCHORED_WIDTH+33]!=i.session{return Ok(RecoveryClass::Quarantine)}
+ Ok(class)
+}
+
+
+pub const INTENT_WIDTH:usize=296;
+pub const INTENT_LIMIT:usize=2*ANCHORED_LIMIT;
+pub fn encode_intent(i:&TransactionIntent)->[u8;INTENT_WIDTH]{
+ let mut b=[0;INTENT_WIDTH];b[..32].copy_from_slice(&i.session);b[32..40].copy_from_slice(&i.count.to_be_bytes());for (n,h) in [i.prior_tip,i.next_tip,i.before_session,i.after_session,i.before_archive,i.after_archive].iter().enumerate(){b[40+n*32..72+n*32].copy_from_slice(h)}b[232..].copy_from_slice(&i.signature);b
+}
+pub fn decode_intent(b:&[u8])->io::Result<TransactionIntent>{
+ if b.len()!=INTENT_WIDTH{return Err(bad())}
+ Ok(TransactionIntent{session:b[..32].try_into().unwrap(),count:u64::from_be_bytes(b[32..40].try_into().unwrap()),prior_tip:b[40..72].try_into().unwrap(),next_tip:b[72..104].try_into().unwrap(),before_session:b[104..136].try_into().unwrap(),after_session:b[136..168].try_into().unwrap(),before_archive:b[168..200].try_into().unwrap(),after_archive:b[200..232].try_into().unwrap(),signature:b[232..].try_into().unwrap()})
+}
+fn replay_intents(t:&ArchiveTrust<'_>,b:&[u8])->io::Result<Vec<TransactionIntent>>{
+ if b.len()>INTENT_WIDTH*INTENT_LIMIT||b.len()%INTENT_WIDTH!=0{return Err(bad())}
+ let mut rows:Vec<TransactionIntent>=Vec::new();
+ for frame in b.chunks_exact(INTENT_WIDTH){
+ let i=decode_intent(frame)?;
+ t.authority.verify_strict(&intent_message(t,&i)?,&Signature::from_bytes(&i.signature)).map_err(|_|bad())?;
+ if i.count!=rows.len()as u64+1||i.session==[0;32]{return Err(bad())}
+ if let Some(p)=rows.last(){if i.prior_tip!=p.next_tip||i.before_session!=p.after_session||i.before_archive!=p.after_archive{return Err(bad())}}
+ rows.push(i);
+ }Ok(rows)
+}
+/// Guarded writer owns all three cooperating file locks in session/archive/intent order.
+/// The external tip is a trusted caller input; no automatic recovery writes.
+pub struct IntentGuard{receipt_lease:Option<ReceiptLease>,identity:Option<Identity>,session:File,archive:File,intents:File,base_s:Vec<u8>,base_a:Vec<u8>,base_i:Vec<u8>,intent:TransactionIntent,session_frame:[u8;ANCHORED_WIDTH],archive_frame:[u8;CUSTODY_WIDTH]}
+impl IntentGuard{
+ pub fn prepare(session:&Path,archive:&Path,intents:&Path,t:&ArchiveTrust<'_>,published:Hash,minimum:u64,session_frame:[u8;ANCHORED_WIDTH],archive_frame:[u8;CUSTODY_WIDTH],next:Hash,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<Self>{
+ Self::prepare_checked(session,archive,intents,t,published,minimum,session_frame,archive_frame,next,sign,None,None,|_,_|Ok(()))
+ }
+ fn prepare_checked(session:&Path,archive:&Path,intents:&Path,t:&ArchiveTrust<'_>,published:Hash,minimum:u64,session_frame:[u8;ANCHORED_WIDTH],archive_frame:[u8;CUSTODY_WIDTH],next:Hash,sign:impl FnOnce(&[u8])->[u8;64],identity:Option<Identity>,mut receipt_lease:Option<ReceiptLease>,check:impl FnOnce(&[u8],&[u8])->io::Result<()>)->io::Result<Self>{
+ let mut s=if let Some(id)=&identity{open_child(&id.held[0],GENESIS_FILES[1],true)?}else{OpenOptions::new().read(true).append(true).open(session)?};s.try_lock().map_err(io::Error::from)?;
+ let mut a=if let Some(id)=&identity{open_child(&id.held[0],GENESIS_FILES[2],true)?}else{OpenOptions::new().read(true).append(true).open(archive)?};a.try_lock().map_err(io::Error::from)?;
+ let mut f=if let Some(id)=&identity{open_child(&id.held[0],GENESIS_FILES[3],true)?}else{OpenOptions::new().read(true).append(true).open(intents)?};f.try_lock().map_err(io::Error::from)?;
+ if let Some(id)=&identity{id.match_writers(&s,&a,&f)?;}
+ let sb=read_bounded(&mut s,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?;let ab=read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?;let mut ib=read_bounded(&mut f,INTENT_LIMIT*INTENT_WIDTH)?;
+ check(&ib,&ab)?;let rows=replay_intents(t,&ib)?;let old=t.replay(&sb,&ab,published,minimum)?;
+ if old.unanchored!=0||old.acknowledged!=rows.len()as u64||rows.len()>=INTENT_LIMIT{return Err(bad())}
+ if let Some(last)=rows.last(){if classify_transaction(t,last,&sb,&ab,published)?!=RecoveryClass::Published{return Err(bad())}}
+ let mut ns=sb.clone();ns.extend(session_frame);let mut na=ab.clone();na.extend(archive_frame);
+ if let Some(lease)=&mut receipt_lease{lease.validate()?;}
+ let intent=prepare_intent(t,&sb,&ns,&ab,&na,published,next,sign)?;
+ if read_bounded(&mut s,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?!=sb||read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?!=ab||read_bounded(&mut f,INTENT_LIMIT*INTENT_WIDTH)?!=ib{return Err(bad())}
+ if let Some(id)=&identity{id.match_writers(&s,&a,&f)?;}
+ if let Some(lease)=&mut receipt_lease{lease.validate()?;}
+ let frame=encode_intent(&intent);f.write_all(&frame)?;f.sync_all()?;ib.extend(frame);
+ if read_bounded(&mut f,INTENT_LIMIT*INTENT_WIDTH)?!=ib{return Err(bad())}
+ Ok(Self{receipt_lease,identity,session:s,archive:a,intents:f,base_s:sb,base_a:ab,base_i:ib,intent,session_frame,archive_frame})
+ }
+ pub fn commit(self)->io::Result<TransactionIntent>{self.commit_inner(|_|Ok(()))}
+ fn commit_inner(mut self,interrupt:impl Fn(u8)->io::Result<()>)->io::Result<TransactionIntent>{
+ if read_bounded(&mut self.session,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?!=self.base_s||read_bounded(&mut self.archive,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?!=self.base_a||read_bounded(&mut self.intents,INTENT_LIMIT*INTENT_WIDTH)?!=self.base_i{return Err(bad())}
+ if let Some(id)=&self.identity{id.match_writers(&self.session,&self.archive,&self.intents)?;}
+ interrupt(0)?;if let Some(lease)=&mut self.receipt_lease{lease.validate()?;}
+ self.session.write_all(&self.session_frame)?;interrupt(1)?;self.session.sync_all()?;interrupt(2)?;
+ self.base_s.extend(self.session_frame);if read_bounded(&mut self.session,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?!=self.base_s{return Err(bad())}
+ if let Some(id)=&self.identity{id.match_writers(&self.session,&self.archive,&self.intents)?;}
+ if let Some(lease)=&mut self.receipt_lease{lease.validate()?;}
+ self.archive.write_all(&self.archive_frame)?;interrupt(3)?;self.archive.sync_all()?;interrupt(4)?;
+ self.base_a.extend(self.archive_frame);
+ if read_bounded(&mut self.session,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?!=self.base_s||read_bounded(&mut self.archive,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?!=self.base_a||read_bounded(&mut self.intents,INTENT_LIMIT*INTENT_WIDTH)?!=self.base_i{return Err(bad())}
+ if let Some(id)=&self.identity{id.match_writers(&self.session,&self.archive,&self.intents)?;}
+ if let Some(lease)=&mut self.receipt_lease{lease.validate()?;}
+ Ok(self.intent)
+ }
+}
+pub fn recover_intent(session:&Path,archive:&Path,intents:&Path,t:&ArchiveTrust<'_>,published:Hash,minimum:u64)->io::Result<RecoveryClass>{
+ let mut s=File::open(session)?;s.try_lock_shared().map_err(io::Error::from)?;
+ let mut a=File::open(archive)?;a.try_lock_shared().map_err(io::Error::from)?;
+ let mut f=File::open(intents)?;f.try_lock_shared().map_err(io::Error::from)?;
+ let sb=read_bounded(&mut s,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?;let ab=read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?;let ib=read_bounded(&mut f,INTENT_LIMIT*INTENT_WIDTH)?;
+ let rows=replay_intents(t,&ib)?;let i=rows.last().ok_or_else(bad)?;
+ let result=if i.count<minimum||i.count==minimum&&published!=i.next_tip{RecoveryClass::Quarantine}else{classify_transaction(t,i,&sb,&ab,published)?};
+ if read_bounded(&mut s,2*ANCHORED_LIMIT*ANCHORED_WIDTH)?!=sb||read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH)?!=ab||read_bounded(&mut f,INTENT_LIMIT*INTENT_WIDTH)?!=ib{return Err(bad())}Ok(result)
+}
+
+
+#[derive(Clone,Debug)]
+pub struct IntentPin{pub count:u64,pub digest:Hash,pub signature:[u8;64]}
+fn intent_anchor_message(t:&ArchiveTrust<'_>,key:&VerifyingKey,count:u64,digest:Hash)->io::Result<Vec<u8>>{
+ let r=[t.trust.writer,t.trust.witnesses[0],t.trust.witnesses[1],t.trust.witnesses[2],*t.trust.journal_authority,*t.trust.archive_authority,t.observer,t.authority,t.anchor,t.custodian,*key];
+ if r.iter().enumerate().any(|(i,k)|k.is_weak()||r[..i].contains(k)){return Err(bad())}
+ let mut m=b"QUARTZ/G213/INTENT-PIN\0".to_vec();m.extend(Sessions::new(t.observer,t.trust)?.context);for k in &r{m.extend(k.as_bytes())}m.extend(count.to_be_bytes());m.extend(digest);Ok(m)
+}
+pub fn pin_intents(t:&ArchiveTrust<'_>,key:&VerifyingKey,bytes:&[u8],sign:impl FnOnce(&[u8])->[u8;64])->io::Result<IntentPin>{
+ let rows=replay_intents(t,bytes)?;let count=rows.len()as u64;let digest=hash(bytes);
+ let m=intent_anchor_message(t,key,count,digest)?;let signature=sign(&m);key.verify_strict(&m,&Signature::from_bytes(&signature)).map_err(|_|bad())?;Ok(IntentPin{count,digest,signature})
+}
+fn verify_intent_pin(t:&ArchiveTrust<'_>,key:&VerifyingKey,pin:&IntentPin,bytes:&[u8],minimum:u64)->io::Result<()>{
+ if pin.count<minimum||pin.count>INTENT_LIMIT as u64||bytes.len()!=pin.count as usize*INTENT_WIDTH||hash(bytes)!=pin.digest{return Err(bad())}
+ key.verify_strict(&intent_anchor_message(t,key,pin.count,pin.digest)?,&Signature::from_bytes(&pin.signature)).map_err(|_|bad())?;
+ replay_intents(t,bytes)?;Ok(())
+}
+/// Exact anchored intent inventory, with separate publication trust.
+pub fn recover_anchored_intents(s:&[u8],a:&[u8],i:&[u8],t:&ArchiveTrust<'_>,key:&VerifyingKey,pin:&IntentPin,minimum:u64,published:Hash,published_minimum:u64)->io::Result<RecoveryClass>{
+ verify_intent_pin(t,key,pin,i,minimum)?;
+ let rows=replay_intents(t,i)?;
+ if let Some(last)=rows.last(){
+ if last.count<published_minimum||last.count==published_minimum&&published!=last.next_tip{return Ok(RecoveryClass::Quarantine)}
+ classify_transaction(t,last,s,a,published)
+ }else{
+ let r=t.replay(s,a,published,published_minimum)?;
+ if r.local_records!=0||r.acknowledged!=0{return Ok(RecoveryClass::Quarantine)}
+ Ok(RecoveryClass::Published)
+ }
+}
+/// An intent must be externally signed before this guarded commit pathway writes.
+impl IntentGuard{
+ pub fn anchored_commit(self,t:&ArchiveTrust<'_>,key:&VerifyingKey,pin:&IntentPin,minimum:u64)->io::Result<TransactionIntent>{
+ verify_intent_pin(t,key,pin,&self.base_i,minimum)?;self.commit()
+ }
+}
+
+
+ /// Public guarded transaction. The checkpoint authority is pinned for the lifetime of this capability.
+ /// The caller supplies trusted publication and intent checkpoints; no freshness discovery is implied.
+ pub struct Sovereign<'a>{trust:ArchiveTrust<'a>,key:VerifyingKey,genesis:Option<Hash>}
+ pub struct Pending<'a>{guard:IntentGuard,trust:ArchiveTrust<'a>,key:VerifyingKey}
+ impl<'a> Sovereign<'a>{
+ fn new(trust:ArchiveTrust<'a>,key:VerifyingKey)->io::Result<Self>{
+ intent_anchor_message(&trust,&key,0,[0;32])?;Ok(Self{trust,key,genesis:None})
+ }
+ pub fn prepare(&self,session:&Path,archive:&Path,intents:&Path,prior:&IntentPin,minimum:u64,published:Hash,published_minimum:u64,sf:[u8;257],af:[u8;200],next:Hash,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<Pending<'a>>{
+ let t=&self.trust;
+ // Verify the predecessor pin within the same locked preparation operation.
+ let guard=IntentGuard::prepare_checked(session,archive,intents,t,published,published_minimum,sf,af,next,sign,None,None,|ib,ab|{
+ if let Some(expected)=self.genesis{let rows=decode_custody(ab)?;if custody_digest(&rows[0].receipt)!=expected{return Err(bad())}}
+ verify_intent_pin(t,&self.key,prior,ib,minimum)
+ })?;
+ Ok(Pending{guard,trust:ArchiveTrust{observer:t.observer,authority:t.authority,trust:t.trust,anchor:t.anchor,custodian:t.custodian},key:self.key})
+ }
+ }
+ impl Pending<'_>{
+ pub fn checkpoint_message(&self)->io::Result<Vec<u8>>{
+ intent_anchor_message(&self.trust,&self.key,self.guard.intent.count,hash(&self.guard.base_i))
+ }
+ fn commit(self,pin:&IntentPin)->io::Result<TransactionIntent>{
+ let minimum=self.guard.intent.count;self.guard.anchored_commit(&self.trust,&self.key,pin,minimum)
+ }
+ }
+
+
+#[derive(Clone,Debug)]
+pub struct Constitution{pub initial_custody:Hash,pub initial_intent:Hash,pub signature:[u8;64]}
+fn constitution_message(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,c:&Constitution)->io::Result<Vec<u8>>{
+ let roles=[t.trust.writer,t.trust.witnesses[0],t.trust.witnesses[1],t.trust.witnesses[2],*t.trust.journal_authority,*t.trust.archive_authority,t.observer,t.authority,t.anchor,t.custodian,*key,*root];
+ if roles.iter().enumerate().any(|(i,k)|k.is_weak()||roles[..i].contains(k))||t.trust.ledger==[0;32]||t.trust.genesis==[0;32]{return Err(bad())}
+ let mut m=b"QUARTZ/G215/CONSTITUTION\0".to_vec();m.extend(Sessions::new(t.observer,t.trust)?.context);for k in &roles{m.extend(k.as_bytes())}
+ for n in [ANCHORED_LIMIT,ANCHORED_WIDTH,CUSTODY_CHAIN_LIMIT,CUSTODY_WIDTH,INTENT_LIMIT,INTENT_WIDTH,LIMIT,MAX_FRAME,MAX_RECORDS,WIDTH]{m.extend((n as u64).to_be_bytes());}
+ m.extend(c.initial_custody);m.extend(c.initial_intent);Ok(m)
+}
+pub fn constitution_digest(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,c:&Constitution)->io::Result<Hash>{
+ let mut m=constitution_message(t,key,root,c)?;root.verify_strict(&m,&Signature::from_bytes(&c.signature)).map_err(|_|bad())?;m.extend(c.signature);Ok(hash(&m))
+}
+pub fn sign_constitution(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,genesis:&CustodyEntry,initial:&IntentPin,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<Constitution>{
+ let tip=custody_digest(&genesis.receipt);let a=encode_custody(genesis)?;let r=t.replay(&[],&a,tip,0)?;
+ if r.acknowledged!=0{return Err(bad())}verify_intent_pin(t,key,initial,&[],0)?;
+ let mut c=Constitution{initial_custody:tip,initial_intent:initial.digest,signature:[0;64]};c.signature=sign(&constitution_message(t,key,root,&c)?);constitution_digest(t,key,root,&c)?;Ok(c)
+}
+impl<'a> Sovereign<'a>{
+ pub fn from_constitution(trust:ArchiveTrust<'a>,key:VerifyingKey,root:VerifyingKey,c:&Constitution,expected:Hash)->io::Result<Self>{
+ if constitution_digest(&trust,&key,&root,c)?!=expected||c.initial_intent!=hash(&[]){return Err(bad())}
+ Ok(Self{trust,key,genesis:Some(c.initial_custody)})
+ }
+}
+
+
+const ENVELOPE_MAGIC:&[u8;8]=b"QZCONST\0";
+const ENVELOPE_VERSION:u16=1;
+// Domain (25 bytes), context (32), twelve public keys (384),
+// ten u64 resource parameters (80), two commitments (64), signature (64).
+const CONSTITUTION_DOMAIN:&[u8]=b"QUARTZ/G215/CONSTITUTION\0";
+const MESSAGE_WIDTH:usize=CONSTITUTION_DOMAIN.len()+32+12*32+10*8+2*32;
+pub const ENVELOPE_WIDTH:usize=8+2+MESSAGE_WIDTH+64;
+pub fn encode_constitution(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,c:&Constitution,expected:Hash)->io::Result<Vec<u8>>{
+ if constitution_digest(t,key,root,c)?!=expected||c.initial_intent!=hash(&[]){return Err(bad())}
+ let m=constitution_message(t,key,root,c)?;
+ if m.len()!=MESSAGE_WIDTH{return Err(bad())}
+ let mut bytes=Vec::with_capacity(ENVELOPE_WIDTH);
+ bytes.extend(ENVELOPE_MAGIC);bytes.extend(ENVELOPE_VERSION.to_be_bytes());bytes.extend(m);bytes.extend(c.signature);
+ Ok(bytes)
+}
+pub fn decode_constitution(bytes:&[u8],t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,expected:Hash)->io::Result<Constitution>{
+ if bytes.len()!=ENVELOPE_WIDTH||&bytes[..8]!=ENVELOPE_MAGIC||bytes[8..10]!=ENVELOPE_VERSION.to_be_bytes(){return Err(bad())}
+ let end=10+MESSAGE_WIDTH;
+ let c=Constitution{initial_custody:bytes[end-64..end-32].try_into().map_err(|_|bad())?,initial_intent:bytes[end-32..end].try_into().map_err(|_|bad())?,signature:bytes[end..].try_into().map_err(|_|bad())?};
+ // Reconstruct and compare every canonical byte, not just the extracted fields.
+ let canonical=encode_constitution(t,key,root,&c,expected)?;
+ if canonical.as_slice()!=bytes{return Err(bad())}
+ Ok(c)
+}
+/// Read-only bounded acquisition with cooperative locking and exact readback.
+impl<'a> Sovereign<'a>{
+ pub fn reopen_constitution(path:&Path,trust:ArchiveTrust<'a>,key:VerifyingKey,root:VerifyingKey,expected:Hash)->io::Result<Self>{
+ let mut f=File::open(path)?;f.try_lock_shared().map_err(|_|bad())?;
+ let mut bytes=Vec::with_capacity(ENVELOPE_WIDTH+1);
+ (&mut f).take((ENVELOPE_WIDTH+1) as u64).read_to_end(&mut bytes)?;
+ let c=decode_constitution(&bytes,&trust,&key,&root,expected)?;
+ f.seek(SeekFrom::Start(0))?;
+ let mut readback=Vec::with_capacity(ENVELOPE_WIDTH+1);
+ (&mut f).take((ENVELOPE_WIDTH+1) as u64).read_to_end(&mut readback)?;
+ if readback!=bytes{return Err(bad())}
+ Self::from_constitution(trust,key,root,&c,expected)
+ }
+}
+
+
+#[derive(Debug,PartialEq,Eq)]
+pub enum ProvisionState{Absent,Incomplete,GenesisReady,Occupied,Quarantine}
+const GENESIS_FILES:[&str;4]=["constitution.bin","sessions.bin","custody.bin","intents.bin"];
+fn create_once(path:&Path,bytes:&[u8])->io::Result<()>{
+ let mut f=OpenOptions::new().read(true).write(true).create_new(true).open(path)?;
+ f.try_lock().map_err(|_|bad())?;
+ f.write_all(bytes)?;f.sync_all()?;
+ f.seek(SeekFrom::Start(0))?;
+ let mut readback=Vec::new();(&mut f).take((bytes.len()+1)as u64).read_to_end(&mut readback)?;
+ if readback!=bytes{return Err(bad())}Ok(())
+}
+/// Caller selects a fresh directory in a trusted parent. Never resumes or deletes incomplete state.
+pub fn provision_genesis(dir:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,c:&Constitution,expected:Hash,genesis:&CustodyEntry,initial:&IntentPin)->io::Result<()>{
+ provision_inner(dir,t,key,root,c,expected,genesis,initial,|_|Ok(()))
+}
+fn provision_inner(dir:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,c:&Constitution,expected:Hash,genesis:&CustodyEntry,initial:&IntentPin,interrupt:impl Fn(usize)->io::Result<()>)->io::Result<()>{
+ let envelope=encode_constitution(t,key,root,c,expected)?;
+ let frame=encode_custody(genesis)?;
+ if custody_digest(&genesis.receipt)!=c.initial_custody{return Err(bad())}
+ let r=t.replay(&[],&frame,c.initial_custody,0)?;
+ if r.acknowledged!=0{return Err(bad())}
+ verify_intent_pin(t,key,initial,&[],0)?;
+ let parent=dir.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+ std::fs::create_dir(dir)?;
+ // Linux qualification boundary: synchronize the directory entry before file creation.
+ File::open(parent)?.sync_all()?;
+ interrupt(0)?;
+ for (i,bytes) in [envelope.as_slice(),&[][..],frame.as_slice(),&[][..]].iter().enumerate(){
+ create_once(&dir.join(GENESIS_FILES[i]),bytes)?;
+ File::open(dir)?.sync_all()?;
+ interrupt(i+1)?;
+ }
+ if inspect_genesis(dir,t,key,root,expected,initial)?!=ProvisionState::GenesisReady{return Err(bad())}
+ Ok(())
+}
+/// Observation only. Unexpected content, links, or malformed evidence fail closed.
+pub fn inspect_genesis(dir:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,expected:Hash,initial:&IntentPin)->io::Result<ProvisionState>{
+ match std::fs::symlink_metadata(dir){
+ Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(ProvisionState::Absent),
+ Err(e)=>return Err(e),Ok(m) if !m.is_dir()||m.file_type().is_symlink()=>return Ok(ProvisionState::Quarantine),_=>{}
+ }
+ let mut n=0;
+ for item in std::fs::read_dir(dir)?{
+ let item=item?;let name=item.file_name();
+ if !GENESIS_FILES.iter().any(|f|name==std::ffi::OsStr::new(f))||!item.file_type()?.is_file(){return Ok(ProvisionState::Quarantine)}
+ n+=1;
+ }
+ if n!=4{return Ok(ProvisionState::Incomplete)}
+ let limits=[ENVELOPE_WIDTH,2*ANCHORED_LIMIT*ANCHORED_WIDTH,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH,INTENT_LIMIT*INTENT_WIDTH];
+ let mut files=Vec::new();
+ for name in GENESIS_FILES{let f=File::open(dir.join(name))?;f.try_lock_shared().map_err(|_|bad())?;files.push(f);}
+ let mut rows=Vec::new();
+ for (f,limit) in files.iter_mut().zip(limits){rows.push(read_bounded(f,limit)?);}
+ let c=match decode_constitution(&rows[0],t,key,root,expected){Ok(c)=>c,Err(_)=>return Ok(ProvisionState::Quarantine)};
+ verify_intent_pin(t,key,initial,&[],0)?;
+ let state=if !rows[1].is_empty()||!rows[3].is_empty()||rows[2].len()!=CUSTODY_WIDTH{ProvisionState::Occupied}
+ else if t.replay(&rows[1],&rows[2],c.initial_custody,0).is_ok(){ProvisionState::GenesisReady}else{ProvisionState::Quarantine};
+ for (i,(f,limit)) in files.iter_mut().zip(limits).enumerate(){if read_bounded(f,limit)?!=rows[i]{return Ok(ProvisionState::Quarantine)}}
+ Ok(state)
+}
+
+
+pub struct Directory<'a>{identity:Identity,dir:std::path::PathBuf,sovereign:Sovereign<'a>,root:VerifyingKey,expected:Hash}
+fn directory_paths(dir:&Path)->io::Result<[std::path::PathBuf;4]>{
+ if !std::fs::symlink_metadata(dir)?.is_dir(){return Err(bad())}
+ let mut count=0;
+ for item in std::fs::read_dir(dir)?{let item=item?;if !item.file_type()?.is_file()||!GENESIS_FILES.iter().any(|n|item.file_name()==std::ffi::OsStr::new(n)){return Err(bad())}count+=1;}
+ if count!=4{return Err(bad())}Ok(GENESIS_FILES.map(|n|dir.join(n)))
+}
+impl<'a> Directory<'a>{
+ pub fn open(dir:&Path,trust:ArchiveTrust<'a>,key:VerifyingKey,root:VerifyingKey,expected:Hash,pin:&IntentPin,minimum:u64,published:Hash,published_minimum:u64)->io::Result<Self>{
+ directory_paths(dir)?;let dir=std::fs::canonicalize(dir)?;
+ let paths=directory_paths(&dir)?;
+ let sovereign=Sovereign::reopen_constitution(&paths[0],trust,key,root,expected)?;
+ let identity=Identity::capture(&dir)?;let d=Self{identity,dir,sovereign,root,expected};
+ if d.inspect(pin,minimum,published,published_minimum)?!=RecoveryClass::Published{return Err(bad())}Ok(d)
+ }
+ pub fn inspect(&self,pin:&IntentPin,minimum:u64,published:Hash,published_minimum:u64)->io::Result<RecoveryClass>{
+ self.identity.validate()?;let paths=directory_paths(&self.dir)?;
+ let limits=[ENVELOPE_WIDTH,2*ANCHORED_LIMIT*ANCHORED_WIDTH,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH,INTENT_LIMIT*INTENT_WIDTH];
+ let mut files=Vec::new();for name in GENESIS_FILES{let f=open_child(&self.identity.held[0],name,false)?;f.try_lock_shared().map_err(|_|bad())?;files.push(f)}
+ for (n,f) in files.iter().enumerate(){if !Identity::same(&f.metadata()?,&self.identity.held[n+1].metadata()?){return Err(bad())}}
+ let mut bytes=Vec::new();for (f,limit) in files.iter_mut().zip(limits){bytes.push(read_bounded(f,limit)?)}
+ let t=&self.sovereign.trust;let key=&self.sovereign.key;
+ let c=decode_constitution(&bytes[0],t,key,&self.root,self.expected)?;
+ let entries=decode_custody(&bytes[2])?;
+ if custody_digest(&entries[0].receipt)!=c.initial_custody{return Err(bad())}
+ let class=recover_anchored_intents(&bytes[1],&bytes[2],&bytes[3],t,key,pin,minimum,published,published_minimum)?;
+ for (i,(f,limit)) in files.iter_mut().zip(limits).enumerate(){if read_bounded(f,limit)?!=bytes[i]{return Err(bad())}}
+ self.identity.validate()?;Ok(class)
+ }
+ pub fn prepare(&self,prior:&IntentPin,minimum:u64,published:Hash,published_minimum:u64,sf:[u8;257],af:[u8;200],next:Hash,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<Pending<'a>>{
+ if self.inspect(prior,minimum,published,published_minimum)?!=RecoveryClass::Published{return Err(bad())}
+ let paths=directory_paths(&self.dir)?;
+ // The underlying guard rechecks predecessor and genesis under its three mutation locks.
+ let t=&self.sovereign.trust;let key=self.sovereign.key;
+ let guard=IntentGuard::prepare_checked(&paths[1],&paths[2],&paths[3],t,published,published_minimum,sf,af,next,sign,Some(self.identity.clone_held()?),None,|ib,ab|{
+ let rows=decode_custody(ab)?;
+ if Some(custody_digest(&rows[0].receipt))!=self.sovereign.genesis{return Err(bad())}
+ verify_intent_pin(t,&key,prior,ib,minimum)
+ })?;
+ Ok(Pending{guard,trust:ArchiveTrust{observer:t.observer,authority:t.authority,trust:t.trust,anchor:t.anchor,custodian:t.custodian},key})
+ }
+}
+
+
+#[cfg(unix)]
+struct Identity{dir:std::path::PathBuf,held:Vec<File>}
+#[cfg(unix)]
+impl Identity{
+ fn same(a:&std::fs::Metadata,b:&std::fs::Metadata)->bool{
+ use std::os::unix::fs::MetadataExt;
+ a.dev()==b.dev()&&a.ino()==b.ino()
+ }
+ fn capture(dir:&Path)->io::Result<Self>{
+ directory_paths(dir)?;
+ let mut held=vec![File::open(dir)?];
+ for name in GENESIS_FILES{let f=open_child(&held[0],name,false)?;held.push(f);}
+ let id=Self{dir:dir.to_path_buf(),held};id.validate()?;Ok(id)
+ }
+ fn validate(&self)->io::Result<()>{
+ use std::os::unix::fs::MetadataExt;
+ let paths=directory_paths(&self.dir)?;
+ let dm=std::fs::symlink_metadata(&self.dir)?;
+ if !dm.is_dir()||!Self::same(&dm,&self.held[0].metadata()?){return Err(bad())}
+ for (i,p) in paths.iter().enumerate(){
+ let m=std::fs::symlink_metadata(p)?;let h=self.held[i+1].metadata()?;
+ if !m.is_file()||m.nlink()!=1||h.nlink()!=1||!Self::same(&m,&h){return Err(bad())}
+ }
+ Ok(())
+ }
+ fn clone_held(&self)->io::Result<Self>{Ok(Self{dir:self.dir.clone(),held:self.held.iter().map(File::try_clone).collect::<io::Result<Vec<_>>>()?})}
+ fn match_writers(&self,s:&File,a:&File,i:&File)->io::Result<()>{
+ self.validate()?;
+ for (n,f) in [s,a,i].iter().enumerate(){if !Self::same(&f.metadata()?,&self.held[n+2].metadata()?){return Err(bad())}}
+ Ok(())
+ }
+}
+
+
+fn open_child(dir:&File,name:&str,write:bool)->io::Result<File>{
+ use rustix::fs::{openat,OFlags,Mode};
+ use std::os::unix::fs::MetadataExt;
+ if !GENESIS_FILES.contains(&name){return Err(bad())}
+ let flags=OFlags::CLOEXEC|OFlags::NOFOLLOW|OFlags::NONBLOCK|if write{OFlags::RDWR|OFlags::APPEND}else{OFlags::RDONLY};
+ let fd=openat(dir,name,flags,Mode::empty()).map_err(|e|io::Error::from_raw_os_error(e.raw_os_error()))?;
+ let f=File::from(fd);let m=f.metadata()?;if !m.is_file()||m.nlink()!=1{return Err(bad())}Ok(f)
+}
+
+
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum WriteDisposition{LocalComplete,RetainedQuarantine,DetachedQuarantine,UnreadableQuarantine}
+#[derive(Clone,Debug)]
+pub struct ObjectReceipt{
+ pub intent:TransactionIntent,pub objects:[(u64,u64);5],pub observed:[Option<Hash>;3],
+ pub disposition:WriteDisposition,pub sync_completed:bool,pub sync_bits:u8,
+}
+impl Pending<'_>{
+ /// Consumes the pending capability. Receipt is local observation, not signed publication.
+ fn reconcile_commit(self,pin:&IntentPin)->io::Result<ObjectReceipt>{
+ self.reconcile_inner(pin,|_|Ok(()))
+ }
+ fn reconcile_inner(self,pin:&IntentPin,interrupt:impl Fn(u8)->io::Result<()>)->io::Result<ObjectReceipt>{
+ use std::os::unix::fs::MetadataExt;
+ let mut g=self.guard;
+ verify_intent_pin(&self.trust,&self.key,pin,&g.base_i,g.intent.count)?;
+ let id=g.identity.as_ref().ok_or_else(bad)?;
+ let mut objects=[(0,0);5];
+ for (i,f) in id.held.iter().enumerate(){let m=f.metadata()?;objects[i]=(m.dev(),m.ino());}
+ let intent=g.intent.clone();
+ let mut expected_s=g.base_s.clone();expected_s.extend(g.session_frame);
+ let mut expected_a=g.base_a.clone();expected_a.extend(g.archive_frame);
+ let expected_i=g.base_i.clone();
+ // Clone the already locked writer descriptors: retain exact objects even if commit fails.
+ let mut s=g.session.try_clone()?;let mut a=g.archive.try_clone()?;let mut i=g.intents.try_clone()?;
+ let retained=id.clone_held()?;
+ let mut evidence=g.receipt_lease.as_ref().map(|l|->io::Result<ReceiptLease>{Ok(ReceiptLease{path:l.path.clone(),file:l.file.try_clone()?,baseline:l.baseline.clone(),constitution:l.constitution})}).transpose()?;
+ let mut synced=false;let milestones=std::cell::Cell::new(0u8);
+ let result=g.commit_inner(|stage|{
+ if stage==2{milestones.set(milestones.get()|1)}if stage==4{milestones.set(milestones.get()|2)}
+ interrupt(stage)?;
+ Ok(())
+ });
+ // Successful return implies both writer sync calls and final readback completed.
+ if result.is_ok(){synced=true;}
+ let sb=read_bounded(&mut s,2*ANCHORED_LIMIT*ANCHORED_WIDTH).ok();
+ let ab=read_bounded(&mut a,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH).ok();
+ let ib=read_bounded(&mut i,INTENT_LIMIT*INTENT_WIDTH).ok();
+ let observed=[sb.as_ref().map(|v|hash(v)),ab.as_ref().map(|v|hash(v)),ib.as_ref().map(|v|hash(v))];
+ let attached=retained.match_writers(&s,&a,&i).is_ok();
+ let evidence_ok=evidence.as_mut().map(|l|l.validate().is_ok()).unwrap_or(true);
+ let disposition=if observed.iter().any(Option::is_none){WriteDisposition::UnreadableQuarantine}
+ else if !attached{WriteDisposition::DetachedQuarantine}
+ else if evidence_ok&&synced&&sb.as_ref()==Some(&expected_s)&&ab.as_ref()==Some(&expected_a)&&ib.as_ref()==Some(&expected_i){WriteDisposition::LocalComplete}
+ else{WriteDisposition::RetainedQuarantine};
+ Ok(ObjectReceipt{intent,objects,observed,disposition,sync_completed:synced,sync_bits:milestones.get()})
+ }
+}
+
+
+pub const RECEIPT_WIDTH:usize=614;
+pub const RECEIPT_LIMIT:usize=INTENT_LIMIT;
+/// Signed frame: magic/version, constitution, predecessor, signed intent, object
+/// identities, three tagged digests, disposition, sync bits, completion bit, signature.
+fn receipt_frame(t:&ArchiveTrust<'_>,constitution:Hash,previous:Hash,r:&ObjectReceipt)->io::Result<Vec<u8>>{
+ t.authority.verify_strict(&intent_message(t,&r.intent)?,&Signature::from_bytes(&r.intent.signature)).map_err(|_|bad())?;
+ if r.intent.count==0||r.intent.count>INTENT_LIMIT as u64||constitution==[0;32]||r.sync_bits>3||r.sync_bits==2||r.sync_completed&&r.sync_bits!=3{return Err(bad())}
+ if r.disposition==WriteDisposition::LocalComplete&&(!r.sync_completed||r.observed[0]!=Some(r.intent.after_session)||r.observed[1]!=Some(r.intent.after_archive)||r.observed[2].is_none()){return Err(bad())}
+ let mut v=b"QZREC\0\x01\0".to_vec();v.extend(constitution);v.extend(previous);v.extend(encode_intent(&r.intent));
+ for (d,i) in r.objects{v.extend(d.to_be_bytes());v.extend(i.to_be_bytes());}
+ for h in r.observed{v.push(u8::from(h.is_some()));v.extend(h.unwrap_or([0;32]));}
+ v.push(match r.disposition{WriteDisposition::LocalComplete=>0,WriteDisposition::RetainedQuarantine=>1,WriteDisposition::DetachedQuarantine=>2,WriteDisposition::UnreadableQuarantine=>3});
+ v.push(r.sync_bits);v.push(u8::from(r.sync_completed));Ok(v)
+}
+fn receipt_message(t:&ArchiveTrust<'_>,frame:&[u8])->io::Result<Vec<u8>>{
+ let mut m=b"QUARTZ/G223/RECONCILIATION\0".to_vec();m.extend(Sessions::new(t.observer,t.trust)?.context);m.extend(t.observer.as_bytes());m.extend(frame);Ok(m)
+}
+fn verify_receipt(t:&ArchiveTrust<'_>,constitution:Hash,previous:Hash,frame:&[u8])->io::Result<u64>{
+ if frame.len()!=RECEIPT_WIDTH||&frame[..8]!=b"QZREC\0\x01\0"||frame[8..40]!=constitution||frame[40..72]!=previous{return Err(bad())}
+ let intent=decode_intent(&frame[72..368])?;
+ let mut objects=[(0,0);5];for (n,p) in frame[368..448].chunks_exact(16).enumerate(){objects[n]=(u64::from_be_bytes(p[..8].try_into().unwrap()),u64::from_be_bytes(p[8..].try_into().unwrap()));}
+ let mut observed=[None;3];for (n,p) in frame[448..547].chunks_exact(33).enumerate(){match p[0]{0 if p[1..].iter().all(|b|*b==0)=>{},1=>observed[n]=Some(p[1..].try_into().unwrap()),_=>return Err(bad())}}
+ let disposition=match frame[547]{0=>WriteDisposition::LocalComplete,1=>WriteDisposition::RetainedQuarantine,2=>WriteDisposition::DetachedQuarantine,3=>WriteDisposition::UnreadableQuarantine,_=>return Err(bad())};
+ let sync_completed=match frame[549]{0=>false,1=>true,_=>return Err(bad())};
+ let r=ObjectReceipt{intent,objects,observed,disposition,sync_bits:frame[548],sync_completed};
+ if receipt_frame(t,constitution,previous,&r)?.as_slice()!=&frame[..550]{return Err(bad())}
+ t.observer.verify_strict(&receipt_message(t,&frame[..550])?,&Signature::from_bytes(&frame[550..].try_into().unwrap())).map_err(|_|bad())?;
+ Ok(r.intent.count)
+}
+#[derive(Debug,PartialEq,Eq)]
+pub struct ReceiptHead{pub count:u64,pub tip:Hash}
+fn replay_receipts(t:&ArchiveTrust<'_>,constitution:Hash,bytes:&[u8])->io::Result<ReceiptHead>{
+ if bytes.len()>RECEIPT_WIDTH*RECEIPT_LIMIT||bytes.len()%RECEIPT_WIDTH!=0{return Err(bad())}
+ let mut head=ReceiptHead{count:0,tip:[0;32]};
+ for frame in bytes.chunks_exact(RECEIPT_WIDTH){let n=verify_receipt(t,constitution,head.tip,frame)?;if n!=head.count+1{return Err(bad())}head.count=n;head.tip=hash(frame);}
+ Ok(head)
+}
+pub fn inspect_receipts(path:&Path,t:&ArchiveTrust<'_>,constitution:Hash,expected:&ReceiptHead)->io::Result<ReceiptHead>{
+ let mut f=File::open(path)?;f.try_lock_shared().map_err(|_|bad())?;
+ let b=read_bounded(&mut f,RECEIPT_WIDTH*RECEIPT_LIMIT)?;
+ let h=replay_receipts(t,constitution,&b)?;if &h!=expected||read_bounded(&mut f,RECEIPT_WIDTH*RECEIPT_LIMIT)?!=b{return Err(bad())}Ok(h)
+}
+/// Precreated separate evidence file, trusted parent, cooperating writer lock.
+pub fn retain_receipt(path:&Path,t:&ArchiveTrust<'_>,constitution:Hash,expected:&ReceiptHead,r:&ObjectReceipt,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<ReceiptHead>{
+ let mut f=OpenOptions::new().read(true).append(true).open(path)?;f.try_lock().map_err(|_|bad())?;
+ let mut b=read_bounded(&mut f,RECEIPT_WIDTH*RECEIPT_LIMIT)?;
+ let head=replay_receipts(t,constitution,&b)?;
+ if &head!=expected||head.count>=RECEIPT_LIMIT as u64||r.intent.count!=head.count+1{return Err(bad())}
+ let mut frame=receipt_frame(t,constitution,head.tip,r)?;
+ let sig=sign(&receipt_message(t,&frame)?);frame.extend(sig);
+ verify_receipt(t,constitution,head.tip,&frame)?;
+ if read_bounded(&mut f,RECEIPT_WIDTH*RECEIPT_LIMIT)?!=b{return Err(bad())}
+ f.write_all(&frame)?;f.sync_all()?;b.extend(&frame);
+ if read_bounded(&mut f,RECEIPT_WIDTH*RECEIPT_LIMIT)?!=b{return Err(bad())}
+ Ok(ReceiptHead{count:r.intent.count,tip:hash(&frame)})
+}
+
+
+fn receipt_admission(t:&ArchiveTrust<'_>,constitution:Hash,receipts:&[u8],intents:&[u8],expected:&ReceiptHead)->io::Result<()>{
+ let h=replay_receipts(t,constitution,receipts)?;
+ let rows=replay_intents(t,intents)?;
+ if &h!=expected||h.count!=rows.len()as u64{return Err(bad())}
+ let mut prefix=Sha256::new();
+ for (r,i) in receipts.chunks_exact(RECEIPT_WIDTH).zip(intents.chunks_exact(INTENT_WIDTH)){
+ prefix.update(i);
+ let digest:Hash=prefix.clone().finalize().into();
+ if &r[72..368]!=i||r[547]!=0||r[548]!=3||r[549]!=1||r[514]!=1||r[515..547]!=digest{return Err(bad())}
+ }
+ Ok(())
+}
+/// Mandatory receipt admission. Receipt storage is separate from the four-file directory.
+/// The caller must supply an externally trusted current receipt head.
+pub struct ReconciledDirectory<'a>{inner:Directory<'a>,receipt_path:std::path::PathBuf,receipt_file:File}
+impl<'a> ReconciledDirectory<'a>{
+ pub fn open(dir:&Path,receipt_path:&Path,trust:ArchiveTrust<'a>,key:VerifyingKey,root:VerifyingKey,expected:Hash,pin:&IntentPin,minimum:u64,published:Hash,published_minimum:u64,head:&ReceiptHead)->io::Result<Self>{
+ use std::os::unix::fs::MetadataExt;
+ let m=std::fs::symlink_metadata(receipt_path)?;
+ if !m.is_file()||m.nlink()!=1{return Err(bad())}
+ let receipt_file=File::open(receipt_path)?;
+ if !Identity::same(&m,&receipt_file.metadata()?){return Err(bad())}
+ let receipt_path=std::fs::canonicalize(receipt_path)?;
+ let inner=Directory::open(dir,trust,key,root,expected,pin,minimum,published,published_minimum)?;
+ let this=Self{inner,receipt_path,receipt_file};
+ let mut f=this.lock_receipts()?;let bytes=read_bounded(&mut f,RECEIPT_WIDTH*RECEIPT_LIMIT)?;
+ let mut i=open_child(&this.inner.identity.held[0],GENESIS_FILES[3],false)?;i.try_lock_shared().map_err(|_|bad())?;
+ let ib=read_bounded(&mut i,INTENT_LIMIT*INTENT_WIDTH)?;
+ verify_intent_pin(&this.inner.sovereign.trust,&key,pin,&ib,minimum)?;
+ if pin.count!=published_minimum{return Err(bad())}
+ receipt_admission(&this.inner.sovereign.trust,expected,&bytes,&ib,head)?;
+ this.validate_receipt(&f)?;Ok(this)
+ }
+ fn validate_receipt(&self,f:&File)->io::Result<()>{
+ use std::os::unix::fs::MetadataExt;
+ let m=std::fs::symlink_metadata(&self.receipt_path)?;let held=self.receipt_file.metadata()?;
+ if !m.is_file()||m.nlink()!=1||held.nlink()!=1||!Identity::same(&m,&held)||!Identity::same(&f.metadata()?,&held){return Err(bad())}
+ for other in &self.inner.identity.held{if Identity::same(&held,&other.metadata()?){return Err(bad())}}
+ Ok(())
+ }
+ fn lock_receipts(&self)->io::Result<File>{
+ let f=File::open(&self.receipt_path)?;f.try_lock_shared().map_err(|_|bad())?;self.validate_receipt(&f)?;Ok(f)
+ }
+ pub fn prepare(&self,prior:&IntentPin,minimum:u64,published:Hash,published_minimum:u64,head:&ReceiptHead,sf:[u8;257],af:[u8;200],next:Hash,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<Pending<'a>>{
+ if prior.count!=published_minimum||self.inner.inspect(prior,minimum,published,published_minimum)?!=RecoveryClass::Published{return Err(bad())}
+ let mut rf=OpenOptions::new().read(true).append(true).open(&self.receipt_path)?;rf.try_lock().map_err(|_|bad())?;self.validate_receipt(&rf)?;let rb=read_bounded(&mut rf,RECEIPT_WIDTH*RECEIPT_LIMIT)?;
+ let paths=directory_paths(&self.inner.dir)?;
+ let t=&self.inner.sovereign.trust;let key=self.inner.sovereign.key;
+ let lease=ReceiptLease{path:self.receipt_path.clone(),file:rf,baseline:rb.clone(),constitution:self.inner.expected};
+ let guard=IntentGuard::prepare_checked(&paths[1],&paths[2],&paths[3],t,published,published_minimum,sf,af,next,sign,Some(self.inner.identity.clone_held()?),Some(lease),|ib,ab|{
+ let rows=decode_custody(ab)?;
+ if Some(custody_digest(&rows[0].receipt))!=self.inner.sovereign.genesis{return Err(bad())}
+ verify_intent_pin(t,&key,prior,ib,minimum)?;
+ receipt_admission(t,self.inner.expected,&rb,ib,head)?;
+ Ok(())
+ })?;
+ Ok(Pending{guard,trust:ArchiveTrust{observer:t.observer,authority:t.authority,trust:t.trust,anchor:t.anchor,custodian:t.custodian},key})
+ }
+}
+
+
+struct ReceiptLease{path:std::path::PathBuf,file:File,baseline:Vec<u8>,constitution:Hash}
+impl ReceiptLease{
+ fn validate(&mut self)->io::Result<()>{
+ use std::os::unix::fs::MetadataExt;
+ let m=std::fs::symlink_metadata(&self.path)?;let held=self.file.metadata()?;
+ if !m.is_file()||m.nlink()!=1||held.nlink()!=1||!Identity::same(&m,&held){return Err(bad())}
+ if read_bounded(&mut self.file,RECEIPT_WIDTH*RECEIPT_LIMIT)?!=self.baseline{return Err(bad())}Ok(())
+ }
+}
+
+
+#[derive(Debug)]
+pub enum RetentionOutcome{
+ Retained{receipt:ObjectReceipt,head:ReceiptHead},
+ Unretained{receipt:ObjectReceipt},
+}
+impl Pending<'_>{
+ /// Keep all writer locks and exclusive receipt ownership until retention completes.
+ /// Unretained evidence is not reconciled completion and cannot authorize succession.
+ pub fn commit_and_retain(self,pin:&IntentPin,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<RetentionOutcome>{self.commit_retain_inner(pin,sign,|_|Ok(()))}
+ fn commit_retain_inner(self,pin:&IntentPin,sign:impl FnOnce(&[u8])->[u8;64],interrupt:impl Fn(u8)->io::Result<()>)->io::Result<RetentionOutcome>{
+ let t=ArchiveTrust{observer:self.trust.observer,authority:self.trust.authority,trust:self.trust.trust,anchor:self.trust.anchor,custodian:self.trust.custodian};
+ let l=self.guard.receipt_lease.as_ref().ok_or_else(bad)?;
+ let mut lease=ReceiptLease{path:l.path.clone(),file:l.file.try_clone()?,baseline:l.baseline.clone(),constitution:l.constitution};
+ let held=[self.guard.session.try_clone()?,self.guard.archive.try_clone()?,self.guard.intents.try_clone()?];
+ let identity=self.guard.identity.as_ref().ok_or_else(bad)?.clone_held()?;
+ let receipt=self.reconcile_inner(pin,|stage|interrupt(stage))?;
+ let retained=(||->io::Result<ReceiptHead>{
+ lease.validate()?;
+ let head=replay_receipts(&t,lease.constitution,&lease.baseline)?;
+ if head.count>=RECEIPT_LIMIT as u64||receipt.intent.count!=head.count+1{return Err(bad())}
+ let mut frame=receipt_frame(&t,lease.constitution,head.tip,&receipt)?;
+ frame.extend(sign(&receipt_message(&t,&frame)?));
+ verify_receipt(&t,lease.constitution,head.tip,&frame)?;
+ lease.validate()?;
+ // Recheck observed writer bytes after the observer callback, not just before it.
+ for (n,(f,limit)) in held.iter().zip([2*ANCHORED_LIMIT*ANCHORED_WIDTH,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH,INTENT_LIMIT*INTENT_WIDTH]).enumerate(){
+ let mut f=f.try_clone()?;if read_bounded(&mut f,limit).ok().map(|b|hash(&b))!=receipt.observed[n]{return Err(bad())}
+ }
+ if receipt.disposition==WriteDisposition::LocalComplete{identity.match_writers(&held[0],&held[1],&held[2])?;}
+ lease.file.write_all(&frame)?;interrupt(5)?;lease.file.sync_all()?;interrupt(6)?;lease.baseline.extend(&frame);lease.validate()?;interrupt(7)?;
+ if receipt.disposition==WriteDisposition::LocalComplete{identity.match_writers(&held[0],&held[1],&held[2])?;}
+ Ok(ReceiptHead{count:receipt.intent.count,tip:hash(&frame)})
+ })();
+ match retained{Ok(head)=>Ok(RetentionOutcome::Retained{receipt,head}),Err(_)=>Ok(RetentionOutcome::Unretained{receipt})}
+ }
+}
+
+
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum RestartDisposition{Authenticated,MissingReceipt,PartialReceipt,UnacknowledgedReceipt,Quarantined,Inconsistent}
+#[derive(Debug)]
+pub struct RestartReport{pub disposition:RestartDisposition,pub intent_count:u64,pub complete_frames:usize,pub trailing_bytes:usize,pub receipt_digest:Hash}
+fn classify_receipt_restart(t:&ArchiveTrust<'_>,constitution:Hash,rb:&[u8],ib:&[u8],expected:&ReceiptHead,class:RecoveryClass)->io::Result<RestartReport>{
+ let rows=replay_intents(t,ib)?;
+ let n=rb.len()/RECEIPT_WIDTH;let tail=rb.len()%RECEIPT_WIDTH;
+ let mut report=RestartReport{disposition:RestartDisposition::Inconsistent,intent_count:rows.len()as u64,complete_frames:n,trailing_bytes:tail,receipt_digest:hash(rb)};
+ if rb.len()>RECEIPT_WIDTH*RECEIPT_LIMIT||n>rows.len(){return Ok(report)}
+ let mut head=ReceiptHead{count:0,tip:[0;32]};let mut prefix=Sha256::new();let mut quarantine=false;
+ let mut pinned=expected.count==0&&expected.tip==[0;32];
+ for (r,i) in rb[..n*RECEIPT_WIDTH].chunks_exact(RECEIPT_WIDTH).zip(ib.chunks_exact(INTENT_WIDTH)){
+ let count=match verify_receipt(t,constitution,head.tip,r){Ok(c)=>c,Err(_)=>return Ok(report)};
+ if count!=head.count+1||&r[72..368]!=i{return Ok(report)}
+ prefix.update(i);let digest:Hash=prefix.clone().finalize().into();
+ if r[547]==0{if r[548]!=3||r[549]!=1||r[514]!=1||r[515..547]!=digest{return Ok(report)}}else{quarantine=true}
+ head=ReceiptHead{count,tip:hash(r)};
+ if head.count==expected.count&&head.tip==expected.tip{pinned=true}
+ }
+ if !pinned{return Ok(report)}
+ report.disposition=if quarantine||class==RecoveryClass::Quarantine{RestartDisposition::Quarantined}
+ else if tail!=0{if n<rows.len(){RestartDisposition::PartialReceipt}else{RestartDisposition::Inconsistent}}
+ else if n<rows.len(){RestartDisposition::MissingReceipt}
+ else if head!=*expected||class!=RecoveryClass::Published{RestartDisposition::UnacknowledgedReceipt}
+ else{RestartDisposition::Authenticated};
+ Ok(report)
+}
+/// Read-only snapshot under cooperative shared locks. No recovery authority is returned.
+pub fn inspect_restart(dir:&Path,receipt_path:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,pin:&IntentPin,minimum:u64,published:Hash,published_minimum:u64,expected:&ReceiptHead)->io::Result<RestartReport>{
+ use std::os::unix::fs::MetadataExt;
+ let dir=std::fs::canonicalize(dir)?;let id=Identity::capture(&dir)?;
+ let m=std::fs::symlink_metadata(receipt_path)?;
+ if !m.is_file()||m.nlink()!=1{return Err(bad())}
+ let mut rf=File::open(receipt_path)?;rf.try_lock_shared().map_err(|_|bad())?;
+ if !Identity::same(&m,&rf.metadata()?){return Err(bad())}
+ for f in &id.held{if Identity::same(&m,&f.metadata()?){return Err(bad())}}
+ let mut files=Vec::new();
+ for (n,name) in GENESIS_FILES.iter().enumerate(){let f=open_child(&id.held[0],name,false)?;f.try_lock_shared().map_err(|_|bad())?;if !Identity::same(&f.metadata()?,&id.held[n+1].metadata()?){return Err(bad())}files.push(f)}
+ let limits=[ENVELOPE_WIDTH,2*ANCHORED_LIMIT*ANCHORED_WIDTH,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH,INTENT_LIMIT*INTENT_WIDTH];
+ let mut bytes=Vec::new();for (f,limit) in files.iter_mut().zip(limits){bytes.push(read_bounded(f,limit)?)}
+ let rb=read_bounded(&mut rf,RECEIPT_WIDTH*RECEIPT_LIMIT)?;
+ let c=decode_constitution(&bytes[0],t,key,root,constitution)?;
+ let entries=decode_custody(&bytes[2])?;
+ if custody_digest(&entries.first().ok_or_else(bad)?.receipt)!=c.initial_custody{return Err(bad())}
+ let class=recover_anchored_intents(&bytes[1],&bytes[2],&bytes[3],t,key,pin,minimum,published,published_minimum)?;
+ let report=classify_receipt_restart(t,constitution,&rb,&bytes[3],expected,class)?;
+ for (n,(f,limit)) in files.iter_mut().zip(limits).enumerate(){if read_bounded(f,limit)?!=bytes[n]{return Err(bad())}}
+ if read_bounded(&mut rf,RECEIPT_WIDTH*RECEIPT_LIMIT)?!=rb{return Err(bad())}
+ let now=std::fs::symlink_metadata(receipt_path)?;
+ if !now.is_file()||now.nlink()!=1||!Identity::same(&now,&rf.metadata()?){return Err(bad())}
+ id.validate()?;Ok(report)
+}
+
+
+pub const CHECKPOINT_WIDTH:usize=288;
+/// Root-signed restart expectation, bound to constitution and both historical heads.
+/// Freshness of the exact checkpoint digest must be supplied independently.
+pub struct RestartCheckpoint{pub intent:IntentPin,pub published:Hash,pub published_minimum:u64,pub receipt:ReceiptHead}
+fn checkpoint_body(constitution:Hash,c:&RestartCheckpoint)->Vec<u8>{
+ let mut b=b"QZCP\0\x01\0\0".to_vec();b.extend(constitution);
+ b.extend(c.intent.count.to_be_bytes());b.extend(c.intent.digest);b.extend(c.intent.signature);
+ b.extend(c.published);b.extend(c.published_minimum.to_be_bytes());b.extend(c.receipt.count.to_be_bytes());b.extend(c.receipt.tip);b
+}
+fn checkpoint_message(body:&[u8])->Vec<u8>{let mut m=b"QUARTZ/G230/RESTART\0".to_vec();m.extend(body);m}
+pub fn sign_restart_checkpoint(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,c:&RestartCheckpoint,sign:impl FnOnce(&[u8])->[u8;64])->io::Result<Vec<u8>>{
+ let roles=[t.trust.writer,t.trust.witnesses[0],t.trust.witnesses[1],t.trust.witnesses[2],*t.trust.journal_authority,*t.trust.archive_authority,t.observer,t.authority,t.anchor,t.custodian,*key];
+ if root.is_weak()||roles.contains(root)||constitution==[0;32]||c.published_minimum>c.intent.count||c.receipt.count>c.intent.count||c.intent.count>INTENT_LIMIT as u64{return Err(bad())}
+ key.verify_strict(&intent_anchor_message(t,key,c.intent.count,c.intent.digest)?,&Signature::from_bytes(&c.intent.signature)).map_err(|_|bad())?;
+ let mut b=checkpoint_body(constitution,c);let sig=sign(&checkpoint_message(&b));root.verify_strict(&checkpoint_message(&b),&Signature::from_bytes(&sig)).map_err(|_|bad())?;b.extend(sig);Ok(b)
+}
+pub fn decode_restart_checkpoint(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,bytes:&[u8],expected:Hash)->io::Result<RestartCheckpoint>{
+ if bytes.len()!=CHECKPOINT_WIDTH||hash(bytes)!=expected||&bytes[..8]!=b"QZCP\0\x01\0\0"||bytes[8..40]!=constitution{return Err(bad())}
+ let c=RestartCheckpoint{intent:IntentPin{count:u64::from_be_bytes(bytes[40..48].try_into().unwrap()),digest:bytes[48..80].try_into().unwrap(),signature:bytes[80..144].try_into().unwrap()},published:bytes[144..176].try_into().unwrap(),published_minimum:u64::from_be_bytes(bytes[176..184].try_into().unwrap()),receipt:ReceiptHead{count:u64::from_be_bytes(bytes[184..192].try_into().unwrap()),tip:bytes[192..224].try_into().unwrap()}};
+ let sig:[u8;64]=bytes[224..].try_into().map_err(|_|bad())?;
+ if sign_restart_checkpoint(t,key,root,constitution,&c,|_|sig)?.as_slice()!=bytes{return Err(bad())}Ok(c)
+}
+pub fn inspect_checkpoint_restart(dir:&Path,receipt_path:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,checkpoint:&[u8],expected:Hash)->io::Result<RestartReport>{
+ let c=decode_restart_checkpoint(t,key,root,constitution,checkpoint,expected)?;
+ inspect_restart(dir,receipt_path,t,key,root,constitution,&c.intent,c.intent.count,c.published,c.published_minimum,&c.receipt)
+}
+
+
+pub const ENDORSEMENT_WIDTH:usize=304;
+/// All three constitution-authorized witnesses endorse the same epoch and checkpoint.
+pub struct EndorsementPin{pub epoch:u64,pub predecessor:Hash,pub checkpoint:Hash}
+fn endorsement_body(constitution:Hash,p:&EndorsementPin)->io::Result<Vec<u8>>{
+ if constitution==[0;32]||p.epoch==0||p.checkpoint==[0;32]||(p.epoch==1)!=(p.predecessor==[0;32]){return Err(bad())}
+ let mut b=b"QZWIT\0\x01\0".to_vec();b.extend(constitution);b.extend(p.epoch.to_be_bytes());b.extend(p.predecessor);b.extend(p.checkpoint);Ok(b)
+}
+fn endorsement_message(body:&[u8],slot:usize,witnesses:&[VerifyingKey;3])->Vec<u8>{
+ let mut m=b"QUARTZ/G233/WITNESS\0".to_vec();m.push(slot as u8);for k in witnesses{m.extend(k.as_bytes());}m.extend(body);m
+}
+pub fn endorsement_messages(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,p:&EndorsementPin,checkpoint:&[u8])->io::Result<[Vec<u8>;3]>{
+ decode_restart_checkpoint(t,key,root,constitution,checkpoint,p.checkpoint)?;
+ let body=endorsement_body(constitution,p)?;
+ Ok(std::array::from_fn(|i|endorsement_message(&body,i,&t.trust.witnesses)))
+}
+pub fn assemble_endorsement(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,p:&EndorsementPin,checkpoint:&[u8],signatures:[[u8;64];3])->io::Result<Vec<u8>>{
+ let messages=endorsement_messages(t,key,root,constitution,p,checkpoint)?;
+ let mut b=endorsement_body(constitution,p)?;
+ for i in 0..3{t.trust.witnesses[i].verify_strict(&messages[i],&Signature::from_bytes(&signatures[i])).map_err(|_|bad())?;b.extend(signatures[i]);}Ok(b)
+}
+pub fn verify_endorsement(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,p:&EndorsementPin,checkpoint:&[u8],bytes:&[u8])->io::Result<Hash>{
+ if bytes.len()!=ENDORSEMENT_WIDTH{return Err(bad())}
+ let sigs=std::array::from_fn(|i|bytes[112+i*64..176+i*64].try_into().unwrap());
+ if assemble_endorsement(t,key,root,constitution,p,checkpoint,sigs)?.as_slice()!=bytes{return Err(bad())}
+ Ok(hash(bytes))
+}
+pub fn inspect_endorsed_restart(dir:&Path,receipt_path:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,p:&EndorsementPin,checkpoint:&[u8],endorsement:&[u8])->io::Result<RestartReport>{
+ verify_endorsement(t,key,root,constitution,p,checkpoint,endorsement)?;
+ inspect_checkpoint_restart(dir,receipt_path,t,key,root,constitution,checkpoint,p.checkpoint)
+}
+
+
+pub const ENDORSEMENT_RECORD_WIDTH:usize=CHECKPOINT_WIDTH+ENDORSEMENT_WIDTH;
+pub const ENDORSEMENT_LIMIT:usize=INTENT_LIMIT;
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct EndorsementHead{pub epoch:u64,pub tip:Hash}
+fn replay_endorsements(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,bytes:&[u8])->io::Result<EndorsementHead>{
+ if bytes.len()>ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT||bytes.len()%ENDORSEMENT_RECORD_WIDTH!=0{return Err(bad())}
+ let mut head=EndorsementHead{epoch:0,tip:[0;32]};
+ for record in bytes.chunks_exact(ENDORSEMENT_RECORD_WIDTH){
+ let cp=&record[..CHECKPOINT_WIDTH];let e=&record[CHECKPOINT_WIDTH..];
+ let pin=EndorsementPin{epoch:head.epoch+1,predecessor:head.tip,checkpoint:hash(cp)};
+ head.tip=verify_endorsement(t,key,root,constitution,&pin,cp,e)?;head.epoch=pin.epoch;
+ }
+ Ok(head)
+}
+pub fn inspect_endorsement_ledger(path:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead)->io::Result<EndorsementHead>{
+ let mut f=File::open(path)?;f.try_lock_shared().map_err(|_|bad())?;
+ let b=read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?;
+ let head=replay_endorsements(t,key,root,constitution,&b)?;
+ if &head!=expected||read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?!=b{return Err(bad())}Ok(head)
+}
+/// Precreated separate ledger, trusted parent, cooperative exclusive writer lock.
+pub fn retain_endorsement(path:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,checkpoint:&[u8],endorsement:&[u8])->io::Result<EndorsementHead>{
+ let mut f=OpenOptions::new().read(true).append(true).open(path)?;f.try_lock().map_err(|_|bad())?;
+ let mut b=read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?;
+ let head=replay_endorsements(t,key,root,constitution,&b)?;
+ if &head!=expected||head.epoch>=ENDORSEMENT_LIMIT as u64{return Err(bad())}
+ let p=EndorsementPin{epoch:head.epoch+1,predecessor:head.tip,checkpoint:hash(checkpoint)};
+ let tip=verify_endorsement(t,key,root,constitution,&p,checkpoint,endorsement)?;
+ if read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?!=b{return Err(bad())}
+ let mut record=Vec::with_capacity(ENDORSEMENT_RECORD_WIDTH);record.extend(checkpoint);record.extend(endorsement);
+ f.write_all(&record)?;f.sync_all()?;b.extend(record);
+ if read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?!=b{return Err(bad())}
+ Ok(EndorsementHead{epoch:p.epoch,tip})
+}
+
+
+ /// Full evidence snapshot supplied by the caller. This proves prefix continuity,
+ /// not that the snapshot is the latest independently published inventory.
+ pub struct InheritanceEvidence<'a>{pub constitution:&'a [u8],pub sessions:&'a [u8],pub custody:&'a [u8],pub intents:&'a [u8],pub receipts:&'a [u8]}
+ fn monotonic_checkpoint(old:&RestartCheckpoint,new:&RestartCheckpoint)->io::Result<()>{
+ if new.intent.count<old.intent.count||new.published_minimum<old.published_minimum||new.receipt.count<old.receipt.count{return Err(bad())}
+ if new.intent.count==old.intent.count&&new.intent.digest!=old.intent.digest{return Err(bad())}
+ if new.published_minimum==old.published_minimum&&new.published!=old.published{return Err(bad())}
+ if new.receipt.count==old.receipt.count&&new.receipt.tip!=old.receipt.tip{return Err(bad())}Ok(())
+ }
+ /// Index all authenticated prefixes once. Historical checkpoints must match
+ /// the same evidence branch, including receipts' canonical intent bytes.
+ struct PrefixIndex{intent:Vec<Hash>,publication:Vec<Hash>,receipt:Vec<Hash>}
+ fn inheritance_index(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,e:&InheritanceEvidence<'_>)->io::Result<PrefixIndex>{
+ let c=decode_constitution(e.constitution,t,key,root,constitution)?;
+ let rows=replay_intents(t,e.intents)?;
+ let entries=decode_custody(e.custody)?;
+ if custody_digest(&entries[0].receipt)!=c.initial_custody{return Err(bad())}
+ let tip=custody_digest(&entries.last().ok_or_else(bad)?.receipt);
+ t.replay(e.sessions,e.custody,tip,(entries.len()-1)as u64)?;
+ if entries.len()-1>rows.len()||e.receipts.len()>RECEIPT_WIDTH*RECEIPT_LIMIT||e.receipts.len()%RECEIPT_WIDTH!=0{return Err(bad())}
+ let mut intent=vec![hash(&[])];let mut h=Sha256::new();
+ for frame in e.intents.chunks_exact(INTENT_WIDTH){h.update(frame);intent.push(h.clone().finalize().into());}
+ let publication:Vec<Hash>=entries.iter().map(|x|custody_digest(&x.receipt)).collect();
+ for (i,row) in rows.iter().enumerate(){
+ if let Some(p)=publication.get(i){if row.prior_tip!=*p{return Err(bad())}}
+ if let Some(p)=publication.get(i+1){if row.next_tip!=*p{return Err(bad())}}
+ }
+ let mut receipt=vec![[0;32]];
+ if e.receipts.len()/RECEIPT_WIDTH>rows.len(){return Err(bad())}
+ for (i,r) in e.receipts.chunks_exact(RECEIPT_WIDTH).enumerate(){
+ if verify_receipt(t,constitution,receipt[i],r)?!=(i+1)as u64||r[72..368]!=e.intents[i*INTENT_WIDTH..(i+1)*INTENT_WIDTH]{return Err(bad())}
+ receipt.push(hash(r));
+ }
+ Ok(PrefixIndex{intent,publication,receipt})
+ }
+ fn checkpoint_matches(index:&PrefixIndex,c:&RestartCheckpoint)->io::Result<()>{
+ if index.intent.get(c.intent.count as usize)!=Some(&c.intent.digest)||index.publication.get(c.published_minimum as usize)!=Some(&c.published)||index.receipt.get(c.receipt.count as usize)!=Some(&c.receipt.tip){return Err(bad())}Ok(())
+ }
+ fn replay_inherited(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,bytes:&[u8],index:&PrefixIndex)->io::Result<EndorsementHead>{
+ let head=replay_endorsements(t,key,root,constitution,bytes)?;
+ let mut prior=None;
+ for record in bytes.chunks_exact(ENDORSEMENT_RECORD_WIDTH){
+ let raw=&record[..CHECKPOINT_WIDTH];let cp=decode_restart_checkpoint(t,key,root,constitution,raw,hash(raw))?;
+ checkpoint_matches(index,&cp)?;
+ if let Some(old)=&prior{monotonic_checkpoint(old,&cp)?;}
+ prior=Some(cp);
+ }Ok(head)
+ }
+ pub fn inspect_inherited_endorsements(path:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,evidence:&InheritanceEvidence<'_>)->io::Result<EndorsementHead>{
+ let index=inheritance_index(t,key,root,constitution,evidence)?;
+ let mut f=File::open(path)?;f.try_lock_shared().map_err(|_|bad())?;
+ let b=read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?;
+ let head=replay_inherited(t,key,root,constitution,&b,&index)?;
+ if &head!=expected||read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?!=b{return Err(bad())}Ok(head)
+ }
+ pub fn retain_inherited_endorsement(path:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,evidence:&InheritanceEvidence<'_>,checkpoint:&[u8],endorsement:&[u8])->io::Result<EndorsementHead>{
+ let index=inheritance_index(t,key,root,constitution,evidence)?;
+ let mut f=OpenOptions::new().read(true).append(true).open(path)?;f.try_lock().map_err(|_|bad())?;
+ let mut b=read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?;
+ let head=replay_inherited(t,key,root,constitution,&b,&index)?;
+ if &head!=expected||head.epoch>=ENDORSEMENT_LIMIT as u64{return Err(bad())}
+ let pin=EndorsementPin{epoch:head.epoch+1,predecessor:head.tip,checkpoint:hash(checkpoint)};
+ let tip=verify_endorsement(t,key,root,constitution,&pin,checkpoint,endorsement)?;
+ let cp=decode_restart_checkpoint(t,key,root,constitution,checkpoint,pin.checkpoint)?;checkpoint_matches(&index,&cp)?;
+ if let Some(last)=b.chunks_exact(ENDORSEMENT_RECORD_WIDTH).last(){let raw=&last[..CHECKPOINT_WIDTH];let old=decode_restart_checkpoint(t,key,root,constitution,raw,hash(raw))?;monotonic_checkpoint(&old,&cp)?;}
+ if read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?!=b{return Err(bad())}
+ let mut record=checkpoint.to_vec();record.extend(endorsement);f.write_all(&record)?;f.sync_all()?;b.extend(record);
+ if read_bounded(&mut f,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT)?!=b{return Err(bad())}Ok(EndorsementHead{epoch:pin.epoch,tip})
+ }
+
+
+const SNAPSHOT_LIMITS:[usize;6]=[ENVELOPE_WIDTH,2*ANCHORED_LIMIT*ANCHORED_WIDTH,CUSTODY_CHAIN_LIMIT*CUSTODY_WIDTH,INTENT_LIMIT*INTENT_WIDTH,RECEIPT_WIDTH*RECEIPT_LIMIT,ENDORSEMENT_RECORD_WIDTH*ENDORSEMENT_LIMIT];
+/// Descriptor-bound acquisition. All six cooperative locks remain held.
+struct WitnessSnapshot{identity:Identity,paths:[std::path::PathBuf;2],files:Vec<File>,bytes:Vec<Vec<u8>>}
+fn open_evidence(path:&Path,write:bool)->io::Result<File>{
+ use rustix::fs::{open,OFlags,Mode};
+ use std::os::unix::fs::MetadataExt;
+ let flags=OFlags::CLOEXEC|OFlags::NOFOLLOW|OFlags::NONBLOCK|if write{OFlags::RDWR|OFlags::APPEND}else{OFlags::RDONLY};
+ let f=File::from(open(path,flags,Mode::empty()).map_err(|e|io::Error::from_raw_os_error(e.raw_os_error()))?);
+ let m=f.metadata()?;if !m.is_file()||m.nlink()!=1{return Err(bad())}Ok(f)
+}
+impl WitnessSnapshot{
+ fn acquire(dir:&Path,receipt:&Path,ledger:&Path,write:bool)->io::Result<Self>{
+ if !std::fs::symlink_metadata(dir)?.is_dir(){return Err(bad())}
+ let identity=Identity::capture(&std::fs::canonicalize(dir)?)?;
+ let mut files=Vec::new();
+ // Acquire external receipt first, matching transaction writer lock order.
+ let rf=open_evidence(receipt,false)?;rf.try_lock_shared().map_err(|_|bad())?;
+ for name in GENESIS_FILES{let f=open_child(&identity.held[0],name,false)?;f.try_lock_shared().map_err(|_|bad())?;files.push(f);}
+ files.push(rf);
+ let ef=open_evidence(ledger,write)?;
+ if write{ef.try_lock().map_err(|_|bad())?;}else{ef.try_lock_shared().map_err(|_|bad())?;}
+ files.push(ef);
+ let paths=[std::fs::canonicalize(receipt)?,std::fs::canonicalize(ledger)?];
+ let mut bytes=Vec::new();for (f,limit) in files.iter_mut().zip(SNAPSHOT_LIMITS){bytes.push(read_bounded(f,limit)?)}
+ let mut snap=Self{identity,paths,files,bytes};snap.validate()?;Ok(snap)
+ }
+ fn validate(&mut self)->io::Result<()>{
+ use std::os::unix::fs::MetadataExt;
+ self.identity.validate()?;
+ let mut objects=Vec::new();
+ for (i,f) in self.files.iter().enumerate(){
+ let m=f.metadata()?;if !m.is_file()||m.nlink()!=1{return Err(bad())}
+ let id=(m.dev(),m.ino());if objects.contains(&id){return Err(bad())}objects.push(id);
+ if i<4{if !Identity::same(&m,&self.identity.held[i+1].metadata()?){return Err(bad())}}
+ else{let p=std::fs::symlink_metadata(&self.paths[i-4])?;if !p.is_file()||p.nlink()!=1||!Identity::same(&m,&p){return Err(bad())}}
+ }
+ for (i,(f,limit)) in self.files.iter_mut().zip(SNAPSHOT_LIMITS).enumerate(){if read_bounded(f,limit)?!=self.bytes[i]{return Err(bad())}}
+ Ok(())
+ }
+ fn index(&self,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash)->io::Result<PrefixIndex>{
+ let e=InheritanceEvidence{constitution:&self.bytes[0],sessions:&self.bytes[1],custody:&self.bytes[2],intents:&self.bytes[3],receipts:&self.bytes[4]};
+ inheritance_index(t,key,root,constitution,&e)
+ }
+}
+pub fn inspect_owned_endorsements(dir:&Path,receipt:&Path,ledger:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead)->io::Result<EndorsementHead>{
+ let mut s=WitnessSnapshot::acquire(dir,receipt,ledger,false)?;
+ let index=s.index(t,key,root,constitution)?;
+ let head=replay_inherited(t,key,root,constitution,&s.bytes[5],&index)?;
+ if &head!=expected{return Err(bad())}s.validate()?;Ok(head)
+}
+pub fn retain_owned_endorsement(dir:&Path,receipt:&Path,ledger:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,checkpoint:&[u8],endorsement:&[u8])->io::Result<EndorsementHead>{
+ retain_owned_inner(dir,receipt,ledger,t,key,root,constitution,expected,checkpoint,endorsement,||Ok(()))
+}
+fn retain_owned_inner(dir:&Path,receipt:&Path,ledger:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,checkpoint:&[u8],endorsement:&[u8],before_write:impl FnOnce()->io::Result<()>)->io::Result<EndorsementHead>{
+ let mut s=WitnessSnapshot::acquire(dir,receipt,ledger,true)?;
+ let index=s.index(t,key,root,constitution)?;
+ let head=replay_inherited(t,key,root,constitution,&s.bytes[5],&index)?;
+ if &head!=expected||head.epoch>=ENDORSEMENT_LIMIT as u64{return Err(bad())}
+ let pin=EndorsementPin{epoch:head.epoch+1,predecessor:head.tip,checkpoint:hash(checkpoint)};
+ let tip=verify_endorsement(t,key,root,constitution,&pin,checkpoint,endorsement)?;
+ let cp=decode_restart_checkpoint(t,key,root,constitution,checkpoint,pin.checkpoint)?;checkpoint_matches(&index,&cp)?;
+ if let Some(last)=s.bytes[5].chunks_exact(ENDORSEMENT_RECORD_WIDTH).last(){let raw=&last[..CHECKPOINT_WIDTH];let old=decode_restart_checkpoint(t,key,root,constitution,raw,hash(raw))?;monotonic_checkpoint(&old,&cp)?;}
+ before_write()?;s.validate()?;
+ let mut record=checkpoint.to_vec();record.extend(endorsement);
+ s.files[5].write_all(&record)?;s.files[5].sync_all()?;s.bytes[5].extend(record);
+ s.validate()?;Ok(EndorsementHead{epoch:pin.epoch,tip})
+}
+
+
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum EndorsementDisposition{Retained,Unchanged,Partial,CompleteUnconfirmed,Detached,Conflicting,Unreadable}
+#[derive(Debug)]
+pub struct EndorsementObservation{pub disposition:EndorsementDisposition,pub prior:EndorsementHead,pub candidate:EndorsementHead,pub observed_bytes:Option<usize>,pub observed_digest:Option<Hash>,pub synchronized:bool}
+impl WitnessSnapshot{
+ fn attached(&self)->io::Result<()>{
+ use std::os::unix::fs::MetadataExt;
+ self.identity.validate()?;
+ let mut objects=Vec::new();
+ for (i,f) in self.files.iter().enumerate(){
+ let m=f.metadata()?;if !m.is_file()||m.nlink()!=1{return Err(bad())}
+ let id=(m.dev(),m.ino());if objects.contains(&id){return Err(bad())}objects.push(id);
+ if i<4{if !Identity::same(&m,&self.identity.held[i+1].metadata()?){return Err(bad())}}
+ else{let p=std::fs::symlink_metadata(&self.paths[i-4])?;if !p.is_file()||p.nlink()!=1||!Identity::same(&m,&p){return Err(bad())}}
+ }Ok(())
+ }
+}
+/// Structured observation after an admitted append attempt. No outcome permits automatic retry.
+pub fn reconcile_owned_endorsement(dir:&Path,receipt:&Path,ledger:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,checkpoint:&[u8],endorsement:&[u8])->io::Result<EndorsementObservation>{
+ reconcile_endorsement_inner(dir,receipt,ledger,t,key,root,constitution,expected,checkpoint,endorsement,|_|Ok(()),|f,r|f.write_all(r))
+}
+fn reconcile_endorsement_inner(dir:&Path,receipt:&Path,ledger:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,checkpoint:&[u8],endorsement:&[u8],interrupt:impl Fn(u8)->io::Result<()>,write:impl FnOnce(&mut File,&[u8])->io::Result<()>)->io::Result<EndorsementObservation>{
+ reconcile_registered_inner(dir,receipt,ledger,t,key,root,constitution,expected,checkpoint,endorsement,|_,_,_,_|Ok(()),interrupt,write)
+}
+fn reconcile_registered_inner(dir:&Path,receipt:&Path,ledger:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,checkpoint:&[u8],endorsement:&[u8],admit:impl FnOnce(&mut WitnessSnapshot,&EndorsementHead,&EndorsementHead,&[u8])->io::Result<()>,interrupt:impl Fn(u8)->io::Result<()>,write:impl FnOnce(&mut File,&[u8])->io::Result<()>)->io::Result<EndorsementObservation>{
+ let mut s=WitnessSnapshot::acquire(dir,receipt,ledger,true)?;
+ let index=s.index(t,key,root,constitution)?;
+ let prior=replay_inherited(t,key,root,constitution,&s.bytes[5],&index)?;
+ if &prior!=expected||prior.epoch>=ENDORSEMENT_LIMIT as u64{return Err(bad())}
+ let pin=EndorsementPin{epoch:prior.epoch+1,predecessor:prior.tip,checkpoint:hash(checkpoint)};
+ let tip=verify_endorsement(t,key,root,constitution,&pin,checkpoint,endorsement)?;
+ let cp=decode_restart_checkpoint(t,key,root,constitution,checkpoint,pin.checkpoint)?;checkpoint_matches(&index,&cp)?;
+ if let Some(last)=s.bytes[5].chunks_exact(ENDORSEMENT_RECORD_WIDTH).last(){let raw=&last[..CHECKPOINT_WIDTH];let old=decode_restart_checkpoint(t,key,root,constitution,raw,hash(raw))?;monotonic_checkpoint(&old,&cp)?;}
+ s.validate()?;
+ let candidate=EndorsementHead{epoch:pin.epoch,tip};
+ let mut record=checkpoint.to_vec();record.extend(endorsement);
+ admit(&mut s,&prior,&candidate,&record)?;
+ let baseline=s.bytes[5].clone();let mut full=baseline.clone();full.extend(&record);
+ let mut synchronized=false;
+ let attempt=(||->io::Result<()>{interrupt(0)?;s.validate()?;write(&mut s.files[5],&record)?;interrupt(1)?;s.files[5].sync_all()?;synchronized=true;interrupt(2)?;Ok(())})();
+ let observed=read_bounded(&mut s.files[5],SNAPSHOT_LIMITS[5]).ok();
+ let attached=s.attached().is_ok();
+ let mut other_ok=true;for i in 0..5{if read_bounded(&mut s.files[i],SNAPSHOT_LIMITS[i]).ok().as_ref()!=Some(&s.bytes[i]){other_ok=false;}}
+ let disposition=match observed.as_ref(){
+ None=>EndorsementDisposition::Unreadable,
+ Some(_) if !attached=>EndorsementDisposition::Detached,
+ Some(_) if !other_ok=>EndorsementDisposition::Conflicting,
+ Some(b) if b==&baseline=>EndorsementDisposition::Unchanged,
+ Some(b) if b==&full=>{s.bytes[5]=full.clone();if attempt.is_ok()&&synchronized&&s.validate().is_ok(){EndorsementDisposition::Retained}else{EndorsementDisposition::CompleteUnconfirmed}},
+ Some(b) if b.len()>baseline.len()&&b.len()<full.len()&&full.starts_with(b)=>EndorsementDisposition::Partial,
+ Some(_)=>EndorsementDisposition::Conflicting,
+ };
+ Ok(EndorsementObservation{disposition,prior,candidate,observed_bytes:observed.as_ref().map(Vec::len),observed_digest:observed.as_ref().map(|b|hash(b)),synchronized})
+}
+
+
+pub const ATTEMPT_WIDTH:usize=256;
+pub const ATTEMPT_LIMIT:usize=ENDORSEMENT_LIMIT;
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct AttemptHead{pub count:u64,pub tip:Hash}
+/// The root authorizes a single exact successor from a fixed prior ledger head.
+pub struct AttemptPin{pub prior:EndorsementHead,pub candidate:EndorsementHead,pub record:Hash}
+fn attempt_body(constitution:Hash,head:&AttemptHead,pin:&AttemptPin)->io::Result<Vec<u8>>{
+ if constitution==[0;32]||head.count>=ATTEMPT_LIMIT as u64||pin.prior.epoch>=ENDORSEMENT_LIMIT as u64||pin.candidate.epoch!=pin.prior.epoch+1||pin.candidate.tip==[0;32]||pin.record==[0;32]||(head.count==0)!=(head.tip==[0;32])||(pin.prior.epoch==0)!=(pin.prior.tip==[0;32]){return Err(bad())}
+ let mut b=b"QZATT\0\x01\0".to_vec();b.extend(constitution);b.extend((head.count+1).to_be_bytes());b.extend(head.tip);
+ b.extend(pin.prior.epoch.to_be_bytes());b.extend(pin.prior.tip);b.extend(pin.candidate.epoch.to_be_bytes());b.extend(pin.candidate.tip);b.extend(pin.record);Ok(b)
+}
+fn attempt_message(b:&[u8])->Vec<u8>{let mut m=b"QUARTZ/G238/ATTEMPT\0".to_vec();m.extend(b);m}
+pub fn attempt_signing_message(constitution:Hash,head:&AttemptHead,pin:&AttemptPin)->io::Result<Vec<u8>>{Ok(attempt_message(&attempt_body(constitution,head,pin)?))}
+fn attempt_root(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey)->io::Result<()>{
+ let roles=[t.trust.writer,t.trust.witnesses[0],t.trust.witnesses[1],t.trust.witnesses[2],*t.trust.journal_authority,*t.trust.archive_authority,t.observer,t.authority,t.anchor,t.custodian,*key];
+ if root.is_weak()||roles.contains(root){return Err(bad())}Ok(())
+}
+fn replay_attempts(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,bytes:&[u8])->io::Result<(AttemptHead,Option<EndorsementHead>)>{
+ attempt_root(t,key,root)?;
+ if bytes.len()>ATTEMPT_WIDTH*ATTEMPT_LIMIT||bytes.len()%ATTEMPT_WIDTH!=0{return Err(bad())}
+ let mut head=AttemptHead{count:0,tip:[0;32]};let mut previous:Option<EndorsementHead>=None;
+ for r in bytes.chunks_exact(ATTEMPT_WIDTH){
+ let p=AttemptPin{prior:EndorsementHead{epoch:u64::from_be_bytes(r[80..88].try_into().unwrap()),tip:r[88..120].try_into().unwrap()},candidate:EndorsementHead{epoch:u64::from_be_bytes(r[120..128].try_into().unwrap()),tip:r[128..160].try_into().unwrap()},record:r[160..192].try_into().unwrap()};
+ // First registration may bootstrap a previously qualified nonzero endorsement ledger.
+ // Thereafter only the exact preceding candidate may authorize a new attempt.
+ if let Some(last)=&previous{if &p.prior!=last{return Err(bad())}}
+ let b=attempt_body(constitution,&head,&p)?;
+ if b.as_slice()!=&r[..192]{return Err(bad())}
+ root.verify_strict(&attempt_message(&b),&Signature::from_bytes(&r[192..].try_into().unwrap())).map_err(|_|bad())?;
+ head=AttemptHead{count:head.count+1,tip:hash(r)};previous=Some(p.candidate);
+ }Ok((head,previous))
+}
+fn attempt_attached(path:&Path,f:&File)->io::Result<()>{
+ use std::os::unix::fs::MetadataExt;
+ let m=std::fs::symlink_metadata(path)?;let held=f.metadata()?;
+ if !m.is_file()||m.nlink()!=1||held.nlink()!=1||!Identity::same(&m,&held){return Err(bad())}Ok(())
+}
+pub fn inspect_attempts(path:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&AttemptHead)->io::Result<AttemptHead>{
+ let mut f=open_evidence(path,false)?;f.try_lock_shared().map_err(|_|bad())?;
+ let b=read_bounded(&mut f,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?;let (h,_)=replay_attempts(t,key,root,constitution,&b)?;
+ if &h!=expected||read_bounded(&mut f,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?!=b{return Err(bad())}attempt_attached(path,&f)?;Ok(h)
+}
+#[derive(Debug)]
+pub struct RegisteredObservation{pub attempt:AttemptHead,pub observation:EndorsementObservation}
+/// Consumes signed authority before endorsement mutation. Any error can leave
+/// an attempt record persisted; no error or disposition authorizes a retry.
+pub fn reconcile_registered_endorsement(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,attempt_head:&AttemptHead,checkpoint:&[u8],endorsement:&[u8],signature:[u8;64])->io::Result<RegisteredObservation>{
+ registered_inner(dir,receipt,ledger,attempts,t,key,root,constitution,expected,attempt_head,checkpoint,endorsement,signature,|_|Ok(()),|f,r|f.write_all(r))
+}
+fn registered_inner(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,attempt_head:&AttemptHead,checkpoint:&[u8],endorsement:&[u8],signature:[u8;64],interrupt:impl Fn(u8)->io::Result<()>,write:impl FnOnce(&mut File,&[u8])->io::Result<()>)->io::Result<RegisteredObservation>{
+ registered_bound_inner(dir,receipt,ledger,attempts,t,key,root,constitution,expected,attempt_head,checkpoint,endorsement,signature,None,interrupt,write)
+}
+fn registered_bound_inner(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,expected:&EndorsementHead,attempt_head:&AttemptHead,checkpoint:&[u8],endorsement:&[u8],signature:[u8;64],binding:Option<&RegistryBinding>,interrupt:impl Fn(u8)->io::Result<()>,write:impl FnOnce(&mut File,&[u8])->io::Result<()>)->io::Result<RegisteredObservation>{
+ // Exclusive attempt lease remains held through the whole endorsement observation.
+ let mut af=open_evidence(attempts,true)?;af.try_lock().map_err(|_|bad())?;
+ let mut ab=read_bounded(&mut af,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?;
+ let (head,last)=replay_attempts(t,key,root,constitution,&ab)?;
+ if &head!=attempt_head||head.count>=ATTEMPT_LIMIT as u64{return Err(bad())}
+ if let Some(last)=last{if &last!=expected{return Err(bad())}}
+ let mut consumed=None;
+ let observation=reconcile_registered_inner(dir,receipt,ledger,t,key,root,constitution,expected,checkpoint,endorsement,|s,prior,candidate,record|{
+ let m=af.metadata()?;for f in &s.files{if Identity::same(&m,&f.metadata()?){return Err(bad())}}
+ attempt_attached(attempts,&af)?;
+ if let Some(b)=binding{validate_bound_registry(b,s,&af,&ab,prior)?;}
+ let pin=AttemptPin{prior:prior.clone(),candidate:candidate.clone(),record:hash(record)};
+ let mut frame=attempt_body(constitution,&head,&pin)?;
+ root.verify_strict(&attempt_message(&frame),&Signature::from_bytes(&signature)).map_err(|_|bad())?;
+ frame.extend(signature);
+ if read_bounded(&mut af,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?!=ab{return Err(bad())}
+ s.validate()?;af.write_all(&frame)?;af.sync_all()?;ab.extend(&frame);
+ attempt_attached(attempts,&af)?;if read_bounded(&mut af,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?!=ab{return Err(bad())}
+ consumed=Some(AttemptHead{count:head.count+1,tip:hash(&frame)});Ok(())
+ },interrupt,write)?;
+ attempt_attached(attempts,&af)?;if read_bounded(&mut af,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?!=ab{return Err(bad())}
+ Ok(RegisteredObservation{attempt:consumed.ok_or_else(bad)?,observation})
+}
+
+
+pub const REGISTRY_BINDING_WIDTH:usize=344;
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct RegistryBinding{pub namespace:Hash,pub objects:[(u64,u64);8],pub initial_endorsement:EndorsementHead,pub initial_attempt:AttemptHead}
+fn registry_body(constitution:Hash,b:&RegistryBinding)->io::Result<Vec<u8>>{
+ if constitution==[0;32]||b.namespace==[0;32]||b.initial_attempt.count!=0||b.initial_attempt.tip!=[0;32]||b.initial_endorsement.epoch>ENDORSEMENT_LIMIT as u64||(b.initial_endorsement.epoch==0)!=(b.initial_endorsement.tip==[0;32]){return Err(bad())}
+ if b.objects.iter().enumerate().any(|(i,x)|b.objects[..i].contains(x)){return Err(bad())}
+ let mut v=b"QZREG\0\x01\0".to_vec();v.extend(constitution);v.extend(b.namespace);
+ for (d,i) in b.objects{v.extend(d.to_be_bytes());v.extend(i.to_be_bytes());}
+ v.extend(b.initial_endorsement.epoch.to_be_bytes());v.extend(b.initial_endorsement.tip);
+ v.extend(b.initial_attempt.count.to_be_bytes());v.extend(b.initial_attempt.tip);Ok(v)
+}
+fn registry_message(body:&[u8])->Vec<u8>{let mut m=b"QUARTZ/G239/REGISTRY\0".to_vec();m.extend(body);m}
+pub fn registry_signing_message(constitution:Hash,b:&RegistryBinding)->io::Result<Vec<u8>>{Ok(registry_message(&registry_body(constitution,b)?))}
+pub fn assemble_registry_binding(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,b:&RegistryBinding,signature:[u8;64])->io::Result<Vec<u8>>{
+ attempt_root(t,key,root)?;let mut body=registry_body(constitution,b)?;
+ root.verify_strict(&registry_message(&body),&Signature::from_bytes(&signature)).map_err(|_|bad())?;
+ body.extend(signature);Ok(body)
+}
+fn verify_registry_binding(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,raw:&[u8],expected:Hash)->io::Result<RegistryBinding>{
+ if raw.len()!=REGISTRY_BINDING_WIDTH||hash(raw)!=expected{return Err(bad())}
+ let objects=std::array::from_fn(|i|(u64::from_be_bytes(raw[72+i*16..80+i*16].try_into().unwrap()),u64::from_be_bytes(raw[80+i*16..88+i*16].try_into().unwrap())));
+ let b=RegistryBinding{namespace:raw[40..72].try_into().unwrap(),objects,initial_endorsement:EndorsementHead{epoch:u64::from_be_bytes(raw[200..208].try_into().unwrap()),tip:raw[208..240].try_into().unwrap()},initial_attempt:AttemptHead{count:u64::from_be_bytes(raw[240..248].try_into().unwrap()),tip:raw[248..280].try_into().unwrap()}};
+ if assemble_registry_binding(t,key,root,constitution,&b,raw[280..].try_into().unwrap())?.as_slice()!=raw{return Err(bad())}Ok(b)
+}
+fn registry_objects(s:&WitnessSnapshot,af:&File)->io::Result<[(u64,u64);8]>{
+ use std::os::unix::fs::MetadataExt;
+ let mut v=Vec::new();for f in std::iter::once(&s.identity.held[0]).chain(s.files.iter()).chain(std::iter::once(af)){
+ let m=f.metadata()?;v.push((m.dev(),m.ino()));}
+ v.try_into().map_err(|_|bad())
+}
+/// Read-only enrollment observation; caller chooses and independently pins a unique namespace.
+pub fn capture_registry_binding(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,namespace:Hash,expected:&EndorsementHead)->io::Result<RegistryBinding>{
+ let mut af=open_evidence(attempts,false)?;af.try_lock_shared().map_err(|_|bad())?;
+ let mut s=WitnessSnapshot::acquire(dir,receipt,ledger,false)?;
+ let index=s.index(t,key,root,constitution)?;let eh=replay_inherited(t,key,root,constitution,&s.bytes[5],&index)?;
+ let ab=read_bounded(&mut af,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?;if &eh!=expected||!ab.is_empty(){return Err(bad())}
+ let binding=RegistryBinding{namespace,objects:registry_objects(&s,&af)?,initial_endorsement:eh,initial_attempt:AttemptHead{count:0,tip:[0;32]}};
+ registry_body(constitution,&binding)?;s.validate()?;attempt_attached(attempts,&af)?;
+ if !read_bounded(&mut af,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?.is_empty(){return Err(bad())}Ok(binding)
+}
+fn validate_bound_registry(binding:&RegistryBinding,s:&WitnessSnapshot,af:&File,ab:&[u8],expected:&EndorsementHead)->io::Result<()>{
+ if registry_objects(s,af)?!=binding.objects{return Err(bad())}
+ if ab.is_empty(){if expected!=&binding.initial_endorsement{return Err(bad())}}
+ else{let first=EndorsementHead{epoch:u64::from_be_bytes(ab[80..88].try_into().unwrap()),tip:ab[88..120].try_into().unwrap()};if first!=binding.initial_endorsement{return Err(bad())}}
+ Ok(())
+}
+pub fn reconcile_bound_endorsement(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&[u8],binding_pin:Hash,expected:&EndorsementHead,attempt_head:&AttemptHead,checkpoint:&[u8],endorsement:&[u8],signature:[u8;64])->io::Result<RegisteredObservation>{
+ bound_inner(dir,receipt,ledger,attempts,t,key,root,constitution,binding,binding_pin,expected,attempt_head,checkpoint,endorsement,signature,|_|Ok(()),|f,r|f.write_all(r))
+}
+fn bound_inner(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&[u8],binding_pin:Hash,expected:&EndorsementHead,attempt_head:&AttemptHead,checkpoint:&[u8],endorsement:&[u8],signature:[u8;64],interrupt:impl Fn(u8)->io::Result<()>,write:impl FnOnce(&mut File,&[u8])->io::Result<()>)->io::Result<RegisteredObservation>{
+ let binding=verify_registry_binding(t,key,root,constitution,binding,binding_pin)?;
+ registered_bound_inner(dir,receipt,ledger,attempts,t,key,root,constitution,expected,attempt_head,checkpoint,endorsement,signature,Some(&binding),interrupt,write)
+}
+
+
+pub const REGISTRY_WITNESS_WIDTH:usize=384;
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct RegistryWitnessPin{pub binding:Hash,pub attempt:AttemptHead,pub endorsement:EndorsementHead,pub epoch:u64,pub predecessor:Hash}
+fn registry_witness_body(constitution:Hash,p:&RegistryWitnessPin)->io::Result<Vec<u8>>{
+ if constitution==[0;32]||p.binding==[0;32]||p.epoch==0||(p.epoch==1)!=(p.predecessor==[0;32])||p.attempt.count>ATTEMPT_LIMIT as u64||p.endorsement.epoch>ENDORSEMENT_LIMIT as u64||(p.attempt.count==0)!=(p.attempt.tip==[0;32])||(p.endorsement.epoch==0)!=(p.endorsement.tip==[0;32]){return Err(bad())}
+ let mut b=b"QZRW\0\x01\0\0".to_vec();b.extend(constitution);b.extend(p.binding);b.extend(p.attempt.count.to_be_bytes());b.extend(p.attempt.tip);b.extend(p.endorsement.epoch.to_be_bytes());b.extend(p.endorsement.tip);b.extend(p.epoch.to_be_bytes());b.extend(p.predecessor);Ok(b)
+}
+pub fn registry_witness_messages(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&[u8],p:&RegistryWitnessPin)->io::Result<[Vec<u8>;3]>{
+ verify_registry_binding(t,key,root,constitution,binding,p.binding)?;
+ let w=&t.trust.witnesses;
+ if w.iter().enumerate().any(|(i,k)|k.is_weak()||w[..i].contains(k)){return Err(bad())}
+ let body=registry_witness_body(constitution,p)?;
+ Ok(std::array::from_fn(|i|{let mut m=b"QUARTZ/G241/REGISTRY-WITNESS\0".to_vec();m.push(i as u8);for k in w{m.extend(k.as_bytes());}m.extend(&body);m}))
+}
+pub fn assemble_registry_witness(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&[u8],p:&RegistryWitnessPin,sigs:[[u8;64];3])->io::Result<Vec<u8>>{
+ let messages=registry_witness_messages(t,key,root,constitution,binding,p)?;
+ let mut b=registry_witness_body(constitution,p)?;
+ for i in 0..3{t.trust.witnesses[i].verify_strict(&messages[i],&Signature::from_bytes(&sigs[i])).map_err(|_|bad())?;b.extend(sigs[i]);}Ok(b)
+}
+pub fn verify_registry_witness(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&[u8],p:&RegistryWitnessPin,raw:&[u8],fixed:Hash)->io::Result<Hash>{
+ if raw.len()!=REGISTRY_WITNESS_WIDTH||hash(raw)!=fixed{return Err(bad())}
+ let sigs=std::array::from_fn(|i|raw[192+i*64..256+i*64].try_into().unwrap());
+ if assemble_registry_witness(t,key,root,constitution,binding,p,sigs)?.as_slice()!=raw{return Err(bad())}Ok(fixed)
+}
+/// Read-only observation, including a consumed but not yet retained successor.
+pub fn inspect_witnessed_registry(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&[u8],p:&RegistryWitnessPin,raw:&[u8],fixed:Hash)->io::Result<bool>{
+ verify_registry_witness(t,key,root,constitution,binding,p,raw,fixed)?;
+ let b=verify_registry_binding(t,key,root,constitution,binding,p.binding)?;
+ let mut af=open_evidence(attempts,false)?;af.try_lock_shared().map_err(|_|bad())?;
+ let mut s=WitnessSnapshot::acquire(dir,receipt,ledger,false)?;
+ let index=s.index(t,key,root,constitution)?;
+ let eh=replay_inherited(t,key,root,constitution,&s.bytes[5],&index)?;
+ let ab=read_bounded(&mut af,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?;
+ let (ah,last)=replay_attempts(t,key,root,constitution,&ab)?;
+ if eh!=p.endorsement||ah!=p.attempt{return Err(bad())}
+ validate_bound_registry(&b,&s,&af,&ab,&eh)?;
+ // Authenticate each completed registered record against its exact ledger slot.
+ let mut pending=false;
+ for (i,r) in ab.chunks_exact(ATTEMPT_WIDTH).enumerate(){
+ let prior=EndorsementHead{epoch:u64::from_be_bytes(r[80..88].try_into().unwrap()),tip:r[88..120].try_into().unwrap()};
+ let candidate=EndorsementHead{epoch:u64::from_be_bytes(r[120..128].try_into().unwrap()),tip:r[128..160].try_into().unwrap()};
+ let prior_tip=if prior.epoch==0{[0;32]}else{let j=(prior.epoch as usize-1)*ENDORSEMENT_RECORD_WIDTH;hash(&s.bytes[5].get(j+CHECKPOINT_WIDTH..j+ENDORSEMENT_RECORD_WIDTH).ok_or_else(bad)?)};
+ if prior_tip!=prior.tip{return Err(bad())}
+ if candidate.epoch>eh.epoch{
+ if i+1!=ah.count as usize||prior!=eh{return Err(bad())}pending=true;
+ }else{
+ let j=(candidate.epoch as usize-1)*ENDORSEMENT_RECORD_WIDTH;
+ let rec=s.bytes[5].get(j..j+ENDORSEMENT_RECORD_WIDTH).ok_or_else(bad)?;
+ if hash(rec)!=r[160..192]||hash(&rec[CHECKPOINT_WIDTH..])!=candidate.tip{return Err(bad())}
+ }
+ }
+ if !pending{if let Some(last)=last{if last!=eh{return Err(bad())}}}
+ s.validate()?;attempt_attached(attempts,&af)?;
+ if read_bounded(&mut af,ATTEMPT_WIDTH*ATTEMPT_LIMIT)?!=ab{return Err(bad())}
+ Ok(pending)
+}
+
+
+pub const WITNESSED_ATTEMPT_WIDTH:usize=320;
+/// New format is deliberately incompatible with legacy 256-byte attempt frames.
+fn witnessed_attempt_body(constitution:Hash,head:&AttemptHead,pin:&AttemptPin,binding:Hash,witness:Hash)->io::Result<Vec<u8>>{
+ if binding==[0;32]||witness==[0;32]{return Err(bad())}
+ let mut b=attempt_body(constitution,head,pin)?;b[..8].copy_from_slice(b"QZATT\0\x02\0");b.extend(binding);b.extend(witness);Ok(b)
+}
+fn witnessed_attempt_message(body:&[u8])->Vec<u8>{let mut m=b"QUARTZ/G242/WITNESSED-ATTEMPT\0".to_vec();m.extend(body);m}
+pub fn witnessed_attempt_signing_message(constitution:Hash,head:&AttemptHead,pin:&AttemptPin,binding:Hash,witness:Hash)->io::Result<Vec<u8>>{Ok(witnessed_attempt_message(&witnessed_attempt_body(constitution,head,pin,binding,witness)?))}
+fn replay_witnessed_attempts(t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&RegistryBinding,binding_pin:Hash,ab:&[u8],endorsements:&[u8],eh:&EndorsementHead)->io::Result<(AttemptHead,bool)>{
+ attempt_root(t,key,root)?;
+ if ab.len()>WITNESSED_ATTEMPT_WIDTH*ATTEMPT_LIMIT||ab.len()%WITNESSED_ATTEMPT_WIDTH!=0{return Err(bad())}
+ let mut ah=AttemptHead{count:0,tip:[0;32]};let mut prior=binding.initial_endorsement.clone();let mut pending=false;
+ let at_epoch=|epoch:u64|->io::Result<Hash>{if epoch==0{return Ok([0;32])}let j=(epoch as usize-1)*ENDORSEMENT_RECORD_WIDTH;Ok(hash(endorsements.get(j+CHECKPOINT_WIDTH..j+ENDORSEMENT_RECORD_WIDTH).ok_or_else(bad)?))};
+ if prior.epoch>eh.epoch||at_epoch(prior.epoch)?!=prior.tip{return Err(bad())}
+ for r in ab.chunks_exact(WITNESSED_ATTEMPT_WIDTH){
+ let p=AttemptPin{prior:EndorsementHead{epoch:u64::from_be_bytes(r[80..88].try_into().unwrap()),tip:r[88..120].try_into().unwrap()},candidate:EndorsementHead{epoch:u64::from_be_bytes(r[120..128].try_into().unwrap()),tip:r[128..160].try_into().unwrap()},record:r[160..192].try_into().unwrap()};
+ if pending||p.prior!=prior||at_epoch(prior.epoch)?!=prior.tip{return Err(bad())}
+ let witness:Hash=r[224..256].try_into().unwrap();
+ let body=witnessed_attempt_body(constitution,&ah,&p,binding_pin,witness)?;
+ if body.as_slice()!=&r[..256]{return Err(bad())}
+ root.verify_strict(&witnessed_attempt_message(&body),&Signature::from_bytes(&r[256..].try_into().unwrap())).map_err(|_|bad())?;
+ if p.candidate.epoch>eh.epoch{if p.prior!=*eh{return Err(bad())}pending=true;}
+ else{let j=(p.candidate.epoch as usize-1)*ENDORSEMENT_RECORD_WIDTH;let rec=endorsements.get(j..j+ENDORSEMENT_RECORD_WIDTH).ok_or_else(bad)?;if hash(rec)!=p.record||at_epoch(p.candidate.epoch)?!=p.candidate.tip{return Err(bad())}}
+ prior=p.candidate;ah=AttemptHead{count:ah.count+1,tip:hash(r)};
+ }
+ if !pending&&prior!=*eh{return Err(bad())}Ok((ah,pending))
+}
+pub fn reconcile_witnessed_endorsement(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&[u8],p:&RegistryWitnessPin,witness:&[u8],fixed:Hash,checkpoint:&[u8],endorsement:&[u8],signature:[u8;64])->io::Result<RegisteredObservation>{
+ reconcile_witnessed_inner(dir,receipt,ledger,attempts,t,key,root,constitution,binding,p,witness,fixed,checkpoint,endorsement,signature,|_|Ok(()),|f,r|f.write_all(r))
+}
+fn reconcile_witnessed_inner(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&[u8],p:&RegistryWitnessPin,witness:&[u8],fixed:Hash,checkpoint:&[u8],endorsement:&[u8],signature:[u8;64],interrupt:impl Fn(u8)->io::Result<()>,write:impl FnOnce(&mut File,&[u8])->io::Result<()>)->io::Result<RegisteredObservation>{
+ verify_registry_witness(t,key,root,constitution,binding,p,witness,fixed)?;
+ let b=verify_registry_binding(t,key,root,constitution,binding,p.binding)?;
+ let mut af=open_evidence(attempts,true)?;af.try_lock().map_err(|_|bad())?;
+ let limit=WITNESSED_ATTEMPT_WIDTH*ATTEMPT_LIMIT;
+ let mut ab=read_bounded(&mut af,limit)?;let mut consumed=None;
+ let observation=reconcile_registered_inner(dir,receipt,ledger,t,key,root,constitution,&p.endorsement,checkpoint,endorsement,|s,prior,candidate,record|{
+ attempt_attached(attempts,&af)?;if registry_objects(s,&af)?!=b.objects{return Err(bad())}
+ let (ah,pending)=replay_witnessed_attempts(t,key,root,constitution,&b,p.binding,&ab,&s.bytes[5],prior)?;
+ if pending||ah!=p.attempt||ah.count>=ATTEMPT_LIMIT as u64{return Err(bad())}
+ let pin=AttemptPin{prior:prior.clone(),candidate:candidate.clone(),record:hash(record)};
+ let mut frame=witnessed_attempt_body(constitution,&ah,&pin,p.binding,fixed)?;
+ root.verify_strict(&witnessed_attempt_message(&frame),&Signature::from_bytes(&signature)).map_err(|_|bad())?;
+ frame.extend(signature);
+ if read_bounded(&mut af,limit)?!=ab{return Err(bad())}
+ s.validate()?;af.write_all(&frame)?;af.sync_all()?;ab.extend(&frame);
+ attempt_attached(attempts,&af)?;if read_bounded(&mut af,limit)?!=ab{return Err(bad())}
+ consumed=Some(AttemptHead{count:ah.count+1,tip:hash(&frame)});Ok(())
+ },interrupt,write)?;
+ attempt_attached(attempts,&af)?;if read_bounded(&mut af,limit)?!=ab{return Err(bad())}
+ Ok(RegisteredObservation{attempt:consumed.ok_or_else(bad)?,observation})
+}
+pub fn inspect_witnessed_attempts(dir:&Path,receipt:&Path,ledger:&Path,attempts:&Path,t:&ArchiveTrust<'_>,key:&VerifyingKey,root:&VerifyingKey,constitution:Hash,binding:&[u8],p:&RegistryWitnessPin,witness:&[u8],fixed:Hash)->io::Result<bool>{
+ verify_registry_witness(t,key,root,constitution,binding,p,witness,fixed)?;
+ let b=verify_registry_binding(t,key,root,constitution,binding,p.binding)?;
+ let mut af=open_evidence(attempts,false)?;af.try_lock_shared().map_err(|_|bad())?;
+ let mut s=WitnessSnapshot::acquire(dir,receipt,ledger,false)?;
+ let index=s.index(t,key,root,constitution)?;let eh=replay_inherited(t,key,root,constitution,&s.bytes[5],&index)?;
+ let limit=WITNESSED_ATTEMPT_WIDTH*ATTEMPT_LIMIT;let ab=read_bounded(&mut af,limit)?;
+ let (ah,pending)=replay_witnessed_attempts(t,key,root,constitution,&b,p.binding,&ab,&s.bytes[5],&eh)?;
+ if ah!=p.attempt||eh!=p.endorsement||registry_objects(&s,&af)?!=b.objects{return Err(bad())}
+ s.validate()?;attempt_attached(attempts,&af)?;if read_bounded(&mut af,limit)?!=ab{return Err(bad())}Ok(pending)
+}
+
+#[cfg(test)]
+mod tests{
+ use super::*;use ed25519_dalek::{SigningKey,Signer};
+ fn keys()->[SigningKey;6]{[1,2,3,4,5,6].map(|n|SigningKey::from_bytes(&[n;32]))}
+ fn path(n:&str)->std::path::PathBuf{let p=std::env::temp_dir().join(format!("g201-{}-{}",std::process::id(),n));File::create(&p).unwrap();p}
+ fn journal(k:&SigningKey)->Vec<u8>{let mut out=Vec::new();for i in 0..2{let mut r=vec![i as u8+1];r.extend([8;32]);r.extend([9;32]);let mut m=b"QUARTZ/G195\0".to_vec();m.extend([7;32]);m.extend((i as u64).to_be_bytes());m.extend(&r);r.extend(k.sign(&m).to_bytes());out.extend(r);}out}
+ fn fixture(n:&str)->(std::path::PathBuf,[SigningKey;6],Store,Vec<u8>,JournalPin,Anchor){
+ let p=path(n);let k=keys();let j=journal(&k[3]);let mut s=Store::open_unpinned(&p,[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],[7;32],[8;32],k[3].verifying_key()).unwrap();
+ for i in 0..3{s.observe(Evidence{witness:i as u8,journal:j.clone(),signature:k[i].sign(&message([7;32],[8;32],&k[3].verifying_key(),&j)).to_bytes()}).unwrap();}
+ let digest=prefix([7;32],[8;32],&k[3].verifying_key(),&j);let jp=JournalPin{records:2,digest,signature:k[4].sign(&journal_pin_message([7;32],[8;32],&k[3].verifying_key(),2,digest)).to_bytes()};
+ let ap=s.checkpoint(|m|k[5].sign(m).to_bytes()).unwrap();(p,k,s,j,jp,ap)
+ }
+ fn admit(s:&Store,k:&[SigningKey;6],j:&[u8],jp:&JournalPin,ap:&Anchor)->bool{s.admitted(j,&k[4].verifying_key(),jp,2,&k[5].verifying_key(),ap,3)}
+ #[test]fn both_signed(){let(p,k,s,j,jp,ap)=fixture("both");assert!(admit(&s,&k,&j,&jp,&ap));drop(s);std::fs::remove_file(p).unwrap();}
+ #[test]fn journal_forgery(){let(p,k,s,j,mut jp,ap)=fixture("journal");jp.signature[0]^=1;assert!(!admit(&s,&k,&j,&jp,&ap));drop(s);std::fs::remove_file(p).unwrap();}
+ #[test]fn archive_forgery(){let(p,k,s,j,jp,mut ap)=fixture("archive");ap.signature[0]^=1;assert!(!admit(&s,&k,&j,&jp,&ap));drop(s);std::fs::remove_file(p).unwrap();}
+ #[test]fn stale_minimums(){let(p,k,s,j,jp,ap)=fixture("minimum");assert!(!s.admitted(&j,&k[4].verifying_key(),&jp,3,&k[5].verifying_key(),&ap,3));assert!(!s.admitted(&j,&k[4].verifying_key(),&jp,2,&k[5].verifying_key(),&ap,4));drop(s);std::fs::remove_file(p).unwrap();}
+ #[test]fn role_reuse(){let(p,k,s,j,mut jp,ap)=fixture("roles");jp.signature=k[5].sign(&journal_pin_message([7;32],[8;32],&k[3].verifying_key(),2,jp.digest)).to_bytes();assert!(!s.admitted(&j,&k[5].verifying_key(),&jp,2,&k[5].verifying_key(),&ap,3));drop(s);std::fs::remove_file(p).unwrap();}
+ #[test]fn changed_bytes(){let(p,k,s,mut j,jp,ap)=fixture("bytes");j[1]^=1;assert!(!admit(&s,&k,&j,&jp,&ap));drop(s);std::fs::remove_file(p).unwrap();}
+ fn pair(n:&str,change:bool){
+ let(p,k,s,j,jp,ap)=fixture(n);drop(s);let q=path(&format!("{n}-journal"));std::fs::write(&q,&j).unwrap();
+ let ja=k[4].verifying_key();let aa=k[5].verifying_key();
+ let t=Trust{witnesses:[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],ledger:[7;32],genesis:[8;32],writer:k[3].verifying_key(),journal_authority:&ja,journal_pin:&jp,journal_minimum:2,archive_authority:&aa,archive_pin:&ap,archive_minimum:3};
+ let r=observe_inner(&q,&p,[1;32],&t,||{if change{std::fs::write(&q,b"changed")?;}Ok(())});
+ if change{assert!(r.is_err())}else{let a=r.unwrap();let b=observe_pair(&q,&p,[2;32],&t).unwrap();assert_ne!(a.receipt,b.receipt);assert_eq!(a.journal,b.journal);assert!(observe_pair(&q,&p,[0;32],&t).is_err());}
+ std::fs::remove_file(p).unwrap();std::fs::remove_file(q).unwrap();
+ }
+ #[test]fn coherent_receipt(){pair("coherent",false)}
+ #[test]fn changed_during_observation(){pair("changed",true)}
+ #[test]fn signed_session(){
+ let(p,k,s,j,jp,ap)=fixture("signed-session");drop(s);let q=path("signed-session-journal");std::fs::write(&q,&j).unwrap();
+ let ja=k[4].verifying_key();let aa=k[5].verifying_key();let observer=SigningKey::from_bytes(&[7;32]);
+ let t=Trust{witnesses:[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],ledger:[7;32],genesis:[8;32],writer:k[3].verifying_key(),journal_authority:&ja,journal_pin:&jp,journal_minimum:2,archive_authority:&aa,archive_pin:&ap,archive_minimum:3};
+ assert!(Sessions::new(ja,&t).is_err());let mut g=Sessions::new(observer.verifying_key(),&t).unwrap();
+ assert!(g.issue([0;32]).is_err());g.issue([1;32]).unwrap();assert!(g.issue([1;32]).is_err());
+ let mut r=g.sign_observation(&q,&p,[1;32],&t,|m|observer.sign(m).to_bytes()).unwrap();
+ assert!(g.consume([2;32],&r).is_err());r.observation.archive[0]^=1;assert!(g.consume([1;32],&r).is_err());r.observation.archive[0]^=1;
+ g.consume([1;32],&r).unwrap();assert!(g.consume([1;32],&r).is_err());
+ std::fs::remove_file(p).unwrap();std::fs::remove_file(q).unwrap();
+ }
+
+ #[test]fn durable_restart(){
+ let(p,k,s,j,jp,ap)=fixture("durable");drop(s);let q=path("durable-journal");std::fs::write(&q,&j).unwrap();let l=path("durable-ledger");
+ let ja=k[4].verifying_key();let aa=k[5].verifying_key();let observer=SigningKey::from_bytes(&[7;32]);let authority=SigningKey::from_bytes(&[8;32]);
+ let t=Trust{witnesses:[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],ledger:[7;32],genesis:[8;32],writer:k[3].verifying_key(),journal_authority:&ja,journal_pin:&jp,journal_minimum:2,archive_authority:&aa,archive_pin:&ap,archive_minimum:3};
+ let mut g=DurableSessions::open(&l,observer.verifying_key(),authority.verifying_key(),&t).unwrap();g.issue([1;32],|m|authority.sign(m).to_bytes()).unwrap();drop(g);
+ let mut g=DurableSessions::open(&l,observer.verifying_key(),authority.verifying_key(),&t).unwrap();
+ let r=g.sign_observation(&q,&p,[1;32],&t,|m|observer.sign(m).to_bytes()).unwrap();g.consume([1;32],&r,|m|authority.sign(m).to_bytes()).unwrap();drop(g);
+ let mut g=DurableSessions::open(&l,observer.verifying_key(),authority.verifying_key(),&t).unwrap();assert!(g.consume([1;32],&r,|m|authority.sign(m).to_bytes()).is_err());assert!(g.issue([1;32],|m|authority.sign(m).to_bytes()).is_err());drop(g);
+ OpenOptions::new().append(true).open(&l).unwrap().write_all(&[0]).unwrap();assert!(DurableSessions::open(&l,observer.verifying_key(),authority.verifying_key(),&t).is_err());
+ for f in [p,q,l]{std::fs::remove_file(f).unwrap();}
+ }
+
+ #[test]fn anchored_consumption(){
+ let(p,k,s,j,jp,ap)=fixture("anchored");drop(s);let q=path("anchored-journal");std::fs::write(&q,&j).unwrap();let l=path("anchored-ledger");
+ let ja=k[4].verifying_key();let aa=k[5].verifying_key();let observer=SigningKey::from_bytes(&[7;32]);let authority=SigningKey::from_bytes(&[8;32]);let anchor=SigningKey::from_bytes(&[9;32]);
+ let t=Trust{witnesses:[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],ledger:[7;32],genesis:[8;32],writer:k[3].verifying_key(),journal_authority:&ja,journal_pin:&jp,journal_minimum:2,archive_authority:&aa,archive_pin:&ap,archive_minimum:3};
+ let genesis=AnchoredSessions::genesis_pin(observer.verifying_key(),&authority.verifying_key(),&anchor.verifying_key(),&t,|m|anchor.sign(m).to_bytes()).unwrap();
+ let open=|pin:&SessionPin,min|AnchoredSessions::open(&l,observer.verifying_key(),authority.verifying_key(),&t,anchor.verifying_key(),pin,min);
+ let mut g=open(&genesis,0).unwrap();g.issue([1;32],|m|authority.sign(m).to_bytes()).unwrap();let old=g.checkpoint(|m|anchor.sign(m).to_bytes()).unwrap();
+ let r=g.sign_observation(&q,&p,[1;32],&t,|m|observer.sign(m).to_bytes()).unwrap();g.consume([1;32],&r,|m|authority.sign(m).to_bytes()).unwrap();let latest=g.checkpoint(|m|anchor.sign(m).to_bytes()).unwrap();drop(g);
+ let mut g=open(&latest,2).unwrap();assert!(g.consume([1;32],&r,|m|authority.sign(m).to_bytes()).is_err());drop(g);
+ OpenOptions::new().write(true).open(&l).unwrap().set_len(ANCHORED_WIDTH as u64).unwrap();assert!(open(&latest,2).is_err());assert!(open(&old,2).is_err());assert!(open(&old,1).is_ok());
+ // Ledger authority cannot fabricate a valid observer signature.
+ let mut g=open(&old,1).unwrap();let mut body=[0;193];body[0]=2;body[1..33].copy_from_slice(&[1;32]);g.append(body,|m|authority.sign(m).to_bytes()).unwrap();let forged=g.checkpoint(|m|anchor.sign(m).to_bytes()).unwrap();drop(g);assert!(open(&forged,2).is_err());
+ for f in [p,q,l]{std::fs::remove_file(f).unwrap();}
+ }
+
+ #[test]fn quarantine_restart(){
+ let(p,k,s,j,jp,ap)=fixture("quarantine");drop(s);let q=path("quarantine-journal");std::fs::write(&q,&j).unwrap();let l=path("quarantine-ledger");
+ let ja=k[4].verifying_key();let aa=k[5].verifying_key();let observer=SigningKey::from_bytes(&[7;32]);let authority=SigningKey::from_bytes(&[8;32]);let anchor=SigningKey::from_bytes(&[9;32]);
+ let t=Trust{witnesses:[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],ledger:[7;32],genesis:[8;32],writer:k[3].verifying_key(),journal_authority:&ja,journal_pin:&jp,journal_minimum:2,archive_authority:&aa,archive_pin:&ap,archive_minimum:3};
+ let genesis=AnchoredSessions::genesis_pin(observer.verifying_key(),&authority.verifying_key(),&anchor.verifying_key(),&t,|m|anchor.sign(m).to_bytes()).unwrap();
+ let open=|pin:&SessionPin,min|Quarantine::open(&l,observer.verifying_key(),authority.verifying_key(),&t,anchor.verifying_key(),pin,min);
+ let mut g=open(&genesis,0).unwrap();g.issue([1;32],|m|authority.sign(m).to_bytes()).unwrap();
+ assert!(g.issue([2;32],|m|authority.sign(m).to_bytes()).is_err());
+ let issued=g.candidate(|m|anchor.sign(m).to_bytes()).unwrap();g.acknowledge(&issued).unwrap();
+ let r=g.sign_observation(&q,&p,[1;32],&t,|m|observer.sign(m).to_bytes()).unwrap();
+ assert_eq!(g.consume_local([1;32],&r,|m|authority.sign(m).to_bytes()).unwrap(),Disposition::Quarantined);
+ assert!(g.acknowledge(&issued).is_err());drop(g);
+ let mut g=open(&issued,1).unwrap();assert_eq!(g.disposition([1;32]).unwrap(),Disposition::Quarantined);
+ assert!(g.issue([1;32],|m|authority.sign(m).to_bytes()).is_err());assert!(g.issue([2;32],|m|authority.sign(m).to_bytes()).is_err());
+ let mut final_pin=g.candidate(|m|anchor.sign(m).to_bytes()).unwrap();final_pin.signature[0]^=1;assert!(g.acknowledge(&final_pin).is_err());final_pin.signature[0]^=1;
+ g.acknowledge(&final_pin).unwrap();assert_eq!(g.disposition([1;32]).unwrap(),Disposition::Acknowledged);drop(g);
+ let mut g=open(&final_pin,2).unwrap();assert_eq!(g.disposition([1;32]).unwrap(),Disposition::Acknowledged);assert!(g.consume_local([1;32],&r,|m|authority.sign(m).to_bytes()).is_err());drop(g);
+ for f in [p,q,l]{std::fs::remove_file(f).unwrap();}
+ }
+
+ #[test]fn custody_monotonic(){
+ let(p,k,s,j,jp,ap)=fixture("custody");drop(s);let q=path("custody-journal");std::fs::write(&q,&j).unwrap();let l=path("custody-ledger");
+ let ja=k[4].verifying_key();let aa=k[5].verifying_key();let observer=SigningKey::from_bytes(&[7;32]);let authority=SigningKey::from_bytes(&[8;32]);let anchor=SigningKey::from_bytes(&[9;32]);let custodian=SigningKey::from_bytes(&[10;32]);
+ let t=Trust{witnesses:[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],ledger:[7;32],genesis:[8;32],writer:k[3].verifying_key(),journal_authority:&ja,journal_pin:&jp,journal_minimum:2,archive_authority:&aa,archive_pin:&ap,archive_minimum:3};
+ let genesis=AnchoredSessions::genesis_pin(observer.verifying_key(),&authority.verifying_key(),&anchor.verifying_key(),&t,|m|anchor.sign(m).to_bytes()).unwrap();
+ let r0=CustodyReceipt{predecessor:[0;32],count:0,head:[0;32],signature:custodian.sign(&genesis_custody_message(observer.verifying_key(),&t,&custodian.verifying_key(),&genesis).unwrap()).to_bytes()};
+ let open=|pin:&SessionPin,r:&CustodyReceipt,expected:Hash,min|Custodied::open(&l,observer.verifying_key(),authority.verifying_key(),&t,anchor.verifying_key(),pin,min,custodian.verifying_key(),r,expected);
+ let mut g=open(&genesis,&r0,receipt_digest(&r0),0).unwrap();g.issue([1;32],|m|authority.sign(m).to_bytes()).unwrap();
+ let p1=g.candidate(|m|anchor.sign(m).to_bytes()).unwrap();
+ let r1=CustodyReceipt{predecessor:receipt_digest(&r0),count:p1.count,head:p1.head,signature:custodian.sign(&g.receipt_message(&p1).unwrap()).to_bytes()};
+ let tip=g.acknowledge(&p1,&r1).unwrap();assert!(g.acknowledge(&p1,&r1).is_err());
+ let r=g.sign_observation(&q,&p,[1;32],&t,|m|observer.sign(m).to_bytes()).unwrap();g.consume_local([1;32],&r,|m|authority.sign(m).to_bytes()).unwrap();drop(g);
+ let mut g=open(&p1,&r1,tip,1).unwrap();assert_eq!(g.disposition([1;32]).unwrap(),Disposition::Quarantined);
+ let p2=g.candidate(|m|anchor.sign(m).to_bytes()).unwrap();let mut r2=CustodyReceipt{predecessor:tip,count:p2.count,head:p2.head,signature:custodian.sign(&g.receipt_message(&p2).unwrap()).to_bytes()};
+ r2.predecessor=[0;32];assert!(g.acknowledge(&p2,&r2).is_err());r2.predecessor=tip;r2.signature[0]^=1;assert!(g.acknowledge(&p2,&r2).is_err());r2.signature[0]^=1;
+ let tip2=g.acknowledge(&p2,&r2).unwrap();assert_eq!(g.disposition([1;32]).unwrap(),Disposition::Acknowledged);drop(g);
+ assert!(open(&p2,&r2,tip,2).is_err());let g=open(&p2,&r2,tip2,2).unwrap();assert_eq!(g.disposition([1;32]).unwrap(),Disposition::Acknowledged);drop(g);
+ for f in [p,q,l]{std::fs::remove_file(f).unwrap();}
+ }
+
+ #[test]fn complete_custody_replay(){
+ let(p,k,s,j,jp,ap)=fixture("chain");drop(s);let q=path("chain-journal");std::fs::write(&q,&j).unwrap();let l=path("chain-ledger");
+ let ja=k[4].verifying_key();let aa=k[5].verifying_key();let observer=SigningKey::from_bytes(&[7;32]);let authority=SigningKey::from_bytes(&[8;32]);let anchor=SigningKey::from_bytes(&[9;32]);let custodian=SigningKey::from_bytes(&[10;32]);
+ let t=Trust{witnesses:[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],ledger:[7;32],genesis:[8;32],writer:k[3].verifying_key(),journal_authority:&ja,journal_pin:&jp,journal_minimum:2,archive_authority:&aa,archive_pin:&ap,archive_minimum:3};
+ let genesis=AnchoredSessions::genesis_pin(observer.verifying_key(),&authority.verifying_key(),&anchor.verifying_key(),&t,|m|anchor.sign(m).to_bytes()).unwrap();
+ let r0=CustodyReceipt{predecessor:[0;32],count:0,head:[0;32],signature:custodian.sign(&genesis_custody_message(observer.verifying_key(),&t,&custodian.verifying_key(),&genesis).unwrap()).to_bytes()};
+ let mut g=Custodied::open(&l,observer.verifying_key(),authority.verifying_key(),&t,anchor.verifying_key(),&genesis,0,custodian.verifying_key(),&r0,receipt_digest(&r0)).unwrap();
+ g.issue([1;32],|m|authority.sign(m).to_bytes()).unwrap();let p1=g.candidate(|m|anchor.sign(m).to_bytes()).unwrap();
+ let r1=CustodyReceipt{predecessor:receipt_digest(&r0),count:1,head:p1.head,signature:custodian.sign(&g.receipt_message(&p1).unwrap()).to_bytes()};let tip1=g.acknowledge(&p1,&r1).unwrap();
+ let r=g.sign_observation(&q,&p,[1;32],&t,|m|observer.sign(m).to_bytes()).unwrap();g.consume_local([1;32],&r,|m|authority.sign(m).to_bytes()).unwrap();
+ let p2=g.candidate(|m|anchor.sign(m).to_bytes()).unwrap();let r2=CustodyReceipt{predecessor:tip1,count:2,head:p2.head,signature:custodian.sign(&g.receipt_message(&p2).unwrap()).to_bytes()};let tip2=g.acknowledge(&p2,&r2).unwrap();drop(g);
+ let mut entries=vec![CustodyEntry{pin:genesis,receipt:r0},CustodyEntry{pin:p1,receipt:r1},CustodyEntry{pin:p2,receipt:r2}];let bytes=std::fs::read(&l).unwrap();
+ let verify=|b:&[u8],e:&[CustodyEntry],tip,min|replay_custody(b,e,observer.verifying_key(),authority.verifying_key(),&t,anchor.verifying_key(),custodian.verifying_key(),tip,min);
+ assert_eq!(verify(&bytes,&entries,tip2,2).unwrap().unanchored,0);assert_eq!(verify(&bytes,&entries[..2],tip1,1).unwrap().unanchored,1);
+ assert!(verify(&bytes,&entries[1..],tip2,2).is_err());assert!(verify(&bytes,&entries[..2],tip2,2).is_err());
+ entries[1].receipt.signature[0]^=1;assert!(verify(&bytes,&entries,tip2,2).is_err());entries[1].receipt.signature[0]^=1;
+ entries.swap(1,2);assert!(verify(&bytes,&entries,tip2,2).is_err());entries.swap(1,2);
+ let mut corrupt=bytes.clone();corrupt[40]^=1;assert!(verify(&corrupt,&entries,tip2,2).is_err());
+ assert!(verify(&bytes[..ANCHORED_WIDTH],&entries,tip2,2).is_err());
+ assert!(verify(&bytes[..ANCHORED_WIDTH],&entries[..2],tip1,1).is_ok());
+ for f in [p,q,l]{std::fs::remove_file(f).unwrap();}
+ }
+
+ #[test]fn canonical_archive(){
+ let(p,k,s,j,jp,ap)=fixture("archive210");drop(s);let q=path("archive210-journal");std::fs::write(&q,&j).unwrap();let l=path("archive210-ledger");let a=path("archive210-custody");
+ let ja=k[4].verifying_key();let aa=k[5].verifying_key();let observer=SigningKey::from_bytes(&[7;32]);let authority=SigningKey::from_bytes(&[8;32]);let anchor=SigningKey::from_bytes(&[9;32]);let custodian=SigningKey::from_bytes(&[10;32]);
+ let t=Trust{witnesses:[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],ledger:[7;32],genesis:[8;32],writer:k[3].verifying_key(),journal_authority:&ja,journal_pin:&jp,journal_minimum:2,archive_authority:&aa,archive_pin:&ap,archive_minimum:3};
+ let at=ArchiveTrust{observer:observer.verifying_key(),authority:authority.verifying_key(),trust:&t,anchor:anchor.verifying_key(),custodian:custodian.verifying_key()};
+ let genesis=AnchoredSessions::genesis_pin(at.observer,&at.authority,&at.anchor,&t,|m|anchor.sign(m).to_bytes()).unwrap();
+ let r0=CustodyReceipt{predecessor:[0;32],count:0,head:[0;32],signature:custodian.sign(&genesis_custody_message(at.observer,&t,&at.custodian,&genesis).unwrap()).to_bytes()};
+ let tip0=receipt_digest(&r0);let e0=CustodyEntry{pin:genesis,receipt:r0};
+ assert_eq!(append_custody(&l,&a,&at,[0;32],0,&e0).unwrap().tip,tip0);
+ let mut g=Custodied::open(&l,at.observer,at.authority,&t,at.anchor,&e0.pin,0,at.custodian,&e0.receipt,tip0).unwrap();
+ g.issue([1;32],|m|authority.sign(m).to_bytes()).unwrap();let p1=g.candidate(|m|anchor.sign(m).to_bytes()).unwrap();
+ let r1=CustodyReceipt{predecessor:tip0,count:1,head:p1.head,signature:custodian.sign(&g.receipt_message(&p1).unwrap()).to_bytes()};drop(g);
+ let e1=CustodyEntry{pin:p1,receipt:r1};let tip1=receipt_digest(&e1.receipt);
+ assert_eq!(recover_archive(&l,&a,&at,tip0,0).unwrap().unanchored,1);
+ assert_eq!(append_custody(&l,&a,&at,tip0,0,&e1).unwrap().acknowledged,1);
+ assert!(append_custody(&l,&a,&at,tip1,1,&e1).is_err());
+ assert_eq!(recover_archive(&l,&a,&at,tip1,1).unwrap().unanchored,0);
+ let bytes=std::fs::read(&a).unwrap();assert_eq!(bytes.len(),400);
+ let entries=decode_custody(&bytes).unwrap();assert_eq!(encode_custody(&entries[1]).unwrap().as_slice(),&bytes[200..]);
+ assert!(decode_custody(&bytes[..399]).is_err());
+ let mut corrupt=bytes.clone();corrupt[150]^=1;std::fs::write(&a,&corrupt).unwrap();assert!(recover_archive(&l,&a,&at,tip1,1).is_err());
+ std::fs::write(&a,&bytes[..200]).unwrap();assert!(recover_archive(&l,&a,&at,tip1,1).is_err());assert!(recover_archive(&l,&a,&at,tip0,0).is_ok());
+ 
+ let sb=std::fs::read(&l).unwrap();let intent=prepare_intent(&at,&[],&sb,&bytes[..200],&bytes,tip0,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ assert_eq!(classify_transaction(&at,&intent,&[],&bytes[..200],tip0).unwrap(),RecoveryClass::Prepared);
+ assert_eq!(classify_transaction(&at,&intent,&sb,&bytes[..200],tip0).unwrap(),RecoveryClass::SessionOnly);
+ assert_eq!(classify_transaction(&at,&intent,&sb,&bytes,tip0).unwrap(),RecoveryClass::LocalComplete);
+ assert_eq!(classify_transaction(&at,&intent,&sb,&bytes,tip1).unwrap(),RecoveryClass::Published);
+ assert_eq!(classify_transaction(&at,&intent,&sb,&bytes[..399],tip0).unwrap(),RecoveryClass::Quarantine);
+ assert_eq!(classify_transaction(&at,&intent,&[],&bytes,tip1).unwrap(),RecoveryClass::Quarantine);
+ let mut wrong=intent.clone();wrong.signature[0]^=1;assert!(classify_transaction(&at,&wrong,&sb,&bytes,tip1).is_err());
+ 
+ let sf:[u8;ANCHORED_WIDTH]=sb.as_slice().try_into().unwrap();let af:[u8;CUSTODY_WIDTH]=bytes[200..].try_into().unwrap();
+ assert_eq!(encode_intent(&decode_intent(&encode_intent(&intent)).unwrap()),encode_intent(&intent));
+ for stop in 0..=5{
+ let sl=path(&format!("guard-s-{stop}"));let al=path(&format!("guard-a-{stop}"));let il=path(&format!("guard-i-{stop}"));std::fs::write(&al,&bytes[..200]).unwrap();
+ let guard=IntentGuard::prepare(&sl,&al,&il,&at,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let result=guard.commit_inner(|step|if step==stop{Err(bad())}else{Ok(())});assert_eq!(result.is_ok(),stop==5);
+ let expected=match stop{0=>RecoveryClass::Prepared,1|2=>RecoveryClass::SessionOnly,_=>RecoveryClass::LocalComplete};
+ assert_eq!(recover_intent(&sl,&al,&il,&at,tip0,0).unwrap(),expected);
+ assert!(IntentGuard::prepare(&sl,&al,&il,&at,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).is_err());
+ if stop==5{assert_eq!(recover_intent(&sl,&al,&il,&at,tip1,1).unwrap(),RecoveryClass::Published);}
+ OpenOptions::new().append(true).open(&il).unwrap().write_all(&[0]).unwrap();assert!(recover_intent(&sl,&al,&il,&at,tip0,0).is_err());
+ for f in [sl,al,il]{std::fs::remove_file(f).unwrap();}
+ }
+
+ 
+ let ik=SigningKey::from_bytes(&[11;32]);let ikv=ik.verifying_key();
+ let ib=encode_intent(&intent);
+ let p0=pin_intents(&at,&ikv,&[],|m|ik.sign(m).to_bytes()).unwrap();
+ let p1=pin_intents(&at,&ikv,&ib,|m|ik.sign(m).to_bytes()).unwrap();
+ let recover=|s:&[u8],a:&[u8],i:&[u8],pin:&IntentPin,min,pubtip,pubmin|recover_anchored_intents(s,a,i,&at,&ikv,pin,min,pubtip,pubmin);
+ assert_eq!(recover(&[],&bytes[..200],&ib,&p1,1,tip0,0).unwrap(),RecoveryClass::Prepared);
+ assert_eq!(recover(&sb,&bytes,&ib,&p1,1,tip1,1).unwrap(),RecoveryClass::Published);
+ assert!(recover(&[],&bytes[..200],&[],&p1,1,tip0,0).is_err());
+ assert!(recover(&[],&bytes[..200],&[],&p0,1,tip0,0).is_err());
+ assert_eq!(recover(&[],&bytes[..200],&[],&p0,0,tip0,0).unwrap(),RecoveryClass::Published);
+ let mut corrupt=ib;corrupt[0]^=1;assert!(recover(&sb,&bytes,&corrupt,&p1,1,tip1,1).is_err());
+ assert!(pin_intents(&at,&at.authority,&ib,|m|authority.sign(m).to_bytes()).is_err());
+ let sl=path("anchored-guard-s");let al=path("anchored-guard-a");let il=path("anchored-guard-i");std::fs::write(&al,&bytes[..200]).unwrap();
+ let guard=IntentGuard::prepare(&sl,&al,&il,&at,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let actual=std::fs::read(&il).unwrap();let pin=pin_intents(&at,&ikv,&actual,|m|ik.sign(m).to_bytes()).unwrap();
+ assert!(guard.anchored_commit(&at,&ikv,&pin,1).is_ok());
+ for f in [sl,al,il]{std::fs::remove_file(f).unwrap();}
+
+ 
+ let sl=path("facade-s");let al=path("facade-a");let il=path("facade-i");std::fs::write(&al,&bytes[..200]).unwrap();
+ let sovereign=Sovereign::new(ArchiveTrust{observer:at.observer,authority:at.authority,trust:&t,anchor:at.anchor,custodian:at.custodian},ikv).unwrap();
+ assert!(sovereign.prepare(&sl,&al,&il,&p1,1,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).is_err());
+ assert_eq!(std::fs::metadata(&il).unwrap().len(),0);
+ let pending=sovereign.prepare(&sl,&al,&il,&p0,0,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let pin=IntentPin{count:1,digest:hash(&std::fs::read(&il).unwrap()),signature:ik.sign(&pending.checkpoint_message().unwrap()).to_bytes()};
+ assert!(pending.commit(&pin).is_ok());
+ for f in [sl,al,il]{std::fs::remove_file(f).unwrap();}
+
+ 
+ let root=SigningKey::from_bytes(&[12;32]);let rv=root.verifying_key();
+ let genesis=decode_custody(&bytes[..200]).unwrap().remove(0);
+ let c=sign_constitution(&at,&ikv,&rv,&genesis,&p0,|m|root.sign(m).to_bytes()).unwrap();let expected=constitution_digest(&at,&ikv,&rv,&c).unwrap();
+ let trust_copy=||ArchiveTrust{observer:at.observer,authority:at.authority,trust:&t,anchor:at.anchor,custodian:at.custodian};
+ assert!(Sovereign::from_constitution(trust_copy(),ikv,rv,&c,[0;32]).is_err());
+ assert!(Sovereign::from_constitution(trust_copy(),ikv,at.authority,&c,expected).is_err());
+ let mut altered=c.clone();altered.initial_custody[0]^=1;assert!(Sovereign::from_constitution(trust_copy(),ikv,rv,&altered,expected).is_err());
+ let sovereign=Sovereign::from_constitution(trust_copy(),ikv,rv,&c,expected).unwrap();
+ let sl=path("constitution-s");let al=path("constitution-a");let il=path("constitution-i");std::fs::write(&al,&bytes[..200]).unwrap();
+ let pending=sovereign.prepare(&sl,&al,&il,&p0,0,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let pin=IntentPin{count:1,digest:hash(&std::fs::read(&il).unwrap()),signature:ik.sign(&pending.checkpoint_message().unwrap()).to_bytes()};assert!(pending.commit(&pin).is_ok());
+ for f in [sl,al,il]{std::fs::remove_file(f).unwrap();}
+
+ 
+ let envelope=encode_constitution(&at,&ikv,&rv,&c,expected).unwrap();
+ assert_eq!(envelope.len(),ENVELOPE_WIDTH);
+ assert_eq!(ENVELOPE_WIDTH,659);
+ let decoded=decode_constitution(&envelope,&at,&ikv,&rv,expected).unwrap();
+ assert_eq!(encode_constitution(&at,&ikv,&rv,&decoded,expected).unwrap(),envelope);
+ for offset in [0,9,10,10+CONSTITUTION_DOMAIN.len(),10+CONSTITUTION_DOMAIN.len()+32,10+CONSTITUTION_DOMAIN.len()+32+384,ENVELOPE_WIDTH-65,ENVELOPE_WIDTH-1]{
+ let mut changed=envelope.clone();changed[offset]^=1;
+ assert!(decode_constitution(&changed,&at,&ikv,&rv,expected).is_err());
+ }
+ assert!(decode_constitution(&envelope[..envelope.len()-1],&at,&ikv,&rv,expected).is_err());
+ let mut excess=envelope.clone();excess.push(0);
+ assert!(decode_constitution(&excess,&at,&ikv,&rv,expected).is_err());
+ assert!(decode_constitution(&envelope,&at,&ikv,&rv,[0;32]).is_err());
+ let ep=path("constitution-envelope");std::fs::write(&ep,&envelope).unwrap();
+ let _reopened=Sovereign::reopen_constitution(&ep,trust_copy(),ikv,rv,expected).unwrap();
+ assert_eq!(std::fs::read(&ep).unwrap(),envelope);
+ std::fs::write(&ep,&excess).unwrap();
+ assert!(Sovereign::reopen_constitution(&ep,trust_copy(),ikv,rv,expected).is_err());
+ assert_eq!(std::fs::read(&ep).unwrap(),excess);
+ std::fs::remove_file(ep).unwrap();
+
+ 
+ let gd=path("provision-g218");std::fs::remove_file(&gd).unwrap();
+ assert_eq!(inspect_genesis(&gd,&at,&ikv,&rv,expected,&p0).unwrap(),ProvisionState::Absent);
+ provision_genesis(&gd,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ assert_eq!(inspect_genesis(&gd,&at,&ikv,&rv,expected,&p0).unwrap(),ProvisionState::GenesisReady);
+ assert!(provision_genesis(&gd,&at,&ikv,&rv,&c,expected,&genesis,&p0).is_err());
+ assert_eq!(std::fs::read(gd.join("constitution.bin")).unwrap(),envelope);
+ let _reopen=Sovereign::reopen_constitution(&gd.join("constitution.bin"),trust_copy(),ikv,rv,expected).unwrap();
+ std::fs::write(gd.join("constitution.bin"),&excess).unwrap();
+ // Bounded read errors are also rejection, not permission to repair.
+ assert!(matches!(inspect_genesis(&gd,&at,&ikv,&rv,expected,&p0),Ok(ProvisionState::Quarantine)|Err(_)));
+ std::fs::remove_dir_all(&gd).unwrap();
+ for stop in 0..5{
+ let d=path(&format!("provision-stop-{stop}"));std::fs::remove_file(&d).unwrap();
+ assert!(provision_inner(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0,|i|if i==stop{Err(bad())}else{Ok(())}).is_err());
+ assert_eq!(inspect_genesis(&d,&at,&ikv,&rv,expected,&p0).unwrap(),if stop==4{ProvisionState::GenesisReady}else{ProvisionState::Incomplete});
+ assert!(provision_genesis(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0).is_err());
+ assert_eq!(std::fs::read_dir(&d).unwrap().count(),stop);
+ std::fs::remove_dir_all(&d).unwrap();
+ }
+
+ 
+ let d=path("directory-g219");std::fs::remove_file(&d).unwrap();
+ provision_genesis(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ let opened=Directory::open(&d,trust_copy(),ikv,rv,expected,&p0,0,tip0,0).unwrap();
+ let pending=opened.prepare(&p0,0,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let pin=IntentPin{count:1,digest:hash(&std::fs::read(d.join("intents.bin")).unwrap()),signature:ik.sign(&pending.checkpoint_message().unwrap()).to_bytes()};
+ pending.commit(&pin).unwrap();
+ assert_eq!(opened.inspect(&pin,1,tip0,0).unwrap(),RecoveryClass::LocalComplete);
+ assert!(Directory::open(&d,trust_copy(),ikv,rv,expected,&pin,1,tip0,0).is_err());
+ assert!(Directory::open(&d,trust_copy(),ikv,rv,expected,&p0,0,tip0,0).is_err());
+ assert!(Directory::open(&d,trust_copy(),ikv,rv,expected,&pin,1,tip1,1).is_ok());
+ std::fs::write(d.join("extra"),[]).unwrap();assert!(opened.inspect(&pin,1,tip1,1).is_err());std::fs::remove_file(d.join("extra")).unwrap();
+ std::fs::write(d.join("custody.bin"),&bytes[..200]).unwrap();assert_ne!(opened.inspect(&pin,1,tip1,1).ok(),Some(RecoveryClass::Published));
+ std::fs::remove_dir_all(d).unwrap();
+
+ 
+ let d=path("identity-g220");std::fs::remove_file(&d).unwrap();
+ provision_genesis(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ let opened=Directory::open(&d,trust_copy(),ikv,rv,expected,&p0,0,tip0,0).unwrap();
+ let s=d.join("sessions.bin");let backup=d.join("backup");
+ std::fs::rename(&s,&backup).unwrap();std::fs::write(&s,[]).unwrap();assert!(opened.inspect(&p0,0,tip0,0).is_err());
+ std::fs::remove_file(&s).unwrap();std::fs::rename(&backup,&s).unwrap();
+ let alias=d.with_extension("alias");std::fs::hard_link(&s,&alias).unwrap();
+ assert!(opened.prepare(&p0,0,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).is_err());std::fs::remove_file(alias).unwrap();
+ let pending=opened.prepare(&p0,0,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let pin=IntentPin{count:1,digest:hash(&std::fs::read(d.join("intents.bin")).unwrap()),signature:ik.sign(&pending.checkpoint_message().unwrap()).to_bytes()};
+ std::fs::rename(&s,&backup).unwrap();std::fs::write(&s,[]).unwrap();
+ assert!(pending.commit(&pin).is_err());assert_eq!(std::fs::metadata(&s).unwrap().len(),0);assert_eq!(std::fs::metadata(&backup).unwrap().len(),0);
+ std::fs::remove_dir_all(d).unwrap();
+
+ 
+ let d=path("namespace-g221");std::fs::remove_file(&d).unwrap();
+ provision_genesis(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ let opened=Directory::open(&d,trust_copy(),ikv,rv,expected,&p0,0,tip0,0).unwrap();
+ let s=d.join("sessions.bin");let outside=d.with_extension("outside");std::fs::rename(&s,&outside).unwrap();
+ std::os::unix::fs::symlink(&outside,&s).unwrap();
+ assert!(open_child(&opened.identity.held[0],"sessions.bin",true).is_err());
+ assert!(opened.inspect(&p0,0,tip0,0).is_err());std::fs::remove_file(&s).unwrap();std::fs::rename(&outside,&s).unwrap();
+ let moved=d.with_extension("moved");std::fs::rename(&d,&moved).unwrap();
+ provision_genesis(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ assert!(opened.prepare(&p0,0,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).is_err());
+ assert_eq!(std::fs::metadata(d.join("intents.bin")).unwrap().len(),0);
+ std::fs::remove_dir_all(&d).unwrap();std::fs::rename(&moved,&d).unwrap();
+ let result=opened.prepare(&p0,0,tip0,0,sf,af,tip1,|m|{
+ std::fs::rename(&d,&moved).unwrap();
+ provision_genesis(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ authority.sign(m).to_bytes()
+ });
+ assert!(result.is_err());
+ assert_eq!(std::fs::metadata(d.join("intents.bin")).unwrap().len(),0);
+ assert_eq!(std::fs::metadata(moved.join("intents.bin")).unwrap().len(),0);
+ std::fs::remove_dir_all(d).unwrap();std::fs::remove_dir_all(moved).unwrap();
+
+ 
+ for detached in [false,true]{
+ let d=path(&format!("receipt-g222-{detached}"));std::fs::remove_file(&d).unwrap();
+ provision_genesis(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ let opened=Directory::open(&d,trust_copy(),ikv,rv,expected,&p0,0,tip0,0).unwrap();
+ let pending=opened.prepare(&p0,0,tip0,0,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let pin=IntentPin{count:1,digest:hash(&std::fs::read(d.join("intents.bin")).unwrap()),signature:ik.sign(&pending.checkpoint_message().unwrap()).to_bytes()};
+ let moved=d.with_extension("moved");
+ let receipt=pending.reconcile_inner(&pin,|stage|{
+ if detached&&stage==4{std::fs::rename(&d,&moved).unwrap();provision_genesis(&d,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();}
+ Ok(())
+ }).unwrap();
+ assert_eq!(receipt.disposition,if detached{WriteDisposition::DetachedQuarantine}else{WriteDisposition::LocalComplete});
+ assert_eq!(receipt.observed[0],Some(hash(&sb)));assert_eq!(receipt.observed[1],Some(hash(&bytes)));
+ assert_eq!(receipt.sync_completed,!detached);
+
+ assert_eq!(receipt.sync_bits,3);
+ let rp=path(&format!("signed-receipt-{detached}"));
+ let zero=ReceiptHead{count:0,tip:[0;32]};
+ let h=retain_receipt(&rp,&at,expected,&zero,&receipt,|m|observer.sign(m).to_bytes()).unwrap();
+ assert_eq!(inspect_receipts(&rp,&at,expected,&h).unwrap(),h);
+ assert!(retain_receipt(&rp,&at,expected,&h,&receipt,|m|observer.sign(m).to_bytes()).is_err());
+ assert!(inspect_receipts(&rp,&at,expected,&zero).is_err());
+ let raw=std::fs::read(&rp).unwrap();assert_eq!(raw.len(),RECEIPT_WIDTH);
+ let mut corrupt=raw.clone();corrupt[450]^=1;std::fs::write(&rp,&corrupt).unwrap();assert!(inspect_receipts(&rp,&at,expected,&h).is_err());
+ std::fs::write(&rp,[]).unwrap();assert!(inspect_receipts(&rp,&at,expected,&h).is_err());
+ std::fs::remove_file(rp).unwrap();
+
+ if detached{assert_eq!(std::fs::metadata(d.join("sessions.bin")).unwrap().len(),0);std::fs::remove_dir_all(moved).unwrap();}
+ std::fs::remove_dir_all(d).unwrap();
+ }
+
+ 
+ let gd=path("mandatory-g225");std::fs::remove_file(&gd).unwrap();
+ provision_genesis(&gd,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ let rp=path("mandatory-receipts");let zero=ReceiptHead{count:0,tip:[0;32]};
+ let admitted=ReconciledDirectory::open(&gd,&rp,trust_copy(),ikv,rv,expected,&p0,0,tip0,0,&zero).unwrap();
+ let pending=admitted.prepare(&p0,0,tip0,0,&zero,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let ib=std::fs::read(gd.join("intents.bin")).unwrap();
+ let pin=IntentPin{count:1,digest:hash(&ib),signature:ik.sign(&pending.checkpoint_message().unwrap()).to_bytes()};
+ let receipt=pending.reconcile_commit(&pin).unwrap();
+ assert!(ReconciledDirectory::open(&gd,&rp,trust_copy(),ikv,rv,expected,&pin,1,tip1,1,&zero).is_err());
+ let h=retain_receipt(&rp,&at,expected,&zero,&receipt,|m|observer.sign(m).to_bytes()).unwrap();
+ assert!(ReconciledDirectory::open(&gd,&rp,trust_copy(),ikv,rv,expected,&pin,1,tip1,1,&h).is_ok());
+ let raw=std::fs::read(&rp).unwrap();
+ assert!(receipt_admission(&at,expected,&raw,&ib,&h).is_ok());
+ let mut changed=ib.clone();changed[0]^=1;assert!(receipt_admission(&at,expected,&raw,&changed,&h).is_err());
+ let mut quarantined=receipt.clone();quarantined.disposition=WriteDisposition::DetachedQuarantine;
+ let qp=path("mandatory-quarantine");let qh=retain_receipt(&qp,&at,expected,&zero,&quarantined,|m|observer.sign(m).to_bytes()).unwrap();
+ assert!(ReconciledDirectory::open(&gd,&qp,trust_copy(),ikv,rv,expected,&pin,1,tip1,1,&qh).is_err());
+ std::fs::remove_file(qp).unwrap();std::fs::remove_file(rp).unwrap();std::fs::remove_dir_all(gd).unwrap();
+
+ 
+ let gd=path("lease-g226");std::fs::remove_file(&gd).unwrap();
+ provision_genesis(&gd,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ let rp=path("lease-receipts");let zero=ReceiptHead{count:0,tip:[0;32]};
+ let admitted=ReconciledDirectory::open(&gd,&rp,trust_copy(),ikv,rv,expected,&p0,0,tip0,0,&zero).unwrap();
+ assert!(admitted.prepare(&p0,0,tip0,0,&zero,sf,af,tip1,|m|{
+ std::fs::write(&rp,[1]).unwrap();authority.sign(m).to_bytes()
+ }).is_err());
+ assert_eq!(std::fs::metadata(gd.join("intents.bin")).unwrap().len(),0);
+ std::fs::write(&rp,[]).unwrap();
+ let pending=admitted.prepare(&p0,0,tip0,0,&zero,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let competing=OpenOptions::new().read(true).write(true).open(&rp).unwrap();assert!(competing.try_lock().is_err());
+ let ib=std::fs::read(gd.join("intents.bin")).unwrap();
+ let pin=IntentPin{count:1,digest:hash(&ib),signature:ik.sign(&pending.checkpoint_message().unwrap()).to_bytes()};
+ std::fs::write(&rp,[2]).unwrap();
+ let receipt=pending.reconcile_commit(&pin).unwrap();assert_eq!(receipt.disposition,WriteDisposition::RetainedQuarantine);
+ assert_eq!(receipt.sync_bits,0);assert_eq!(std::fs::metadata(gd.join("sessions.bin")).unwrap().len(),0);
+ assert!(competing.try_lock().is_ok());drop(competing);
+ std::fs::remove_file(rp).unwrap();std::fs::remove_dir_all(gd).unwrap();
+
+ 
+ for wrong_signer in [false,true]{
+ let gd=path(&format!("unified-g227-{wrong_signer}"));std::fs::remove_file(&gd).unwrap();
+ provision_genesis(&gd,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ let rp=path(&format!("unified-receipts-{wrong_signer}"));let zero=ReceiptHead{count:0,tip:[0;32]};
+ let admitted=ReconciledDirectory::open(&gd,&rp,trust_copy(),ikv,rv,expected,&p0,0,tip0,0,&zero).unwrap();
+ let pending=admitted.prepare(&p0,0,tip0,0,&zero,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let ib=std::fs::read(gd.join("intents.bin")).unwrap();
+ let pin=IntentPin{count:1,digest:hash(&ib),signature:ik.sign(&pending.checkpoint_message().unwrap()).to_bytes()};
+ let result=pending.commit_and_retain(&pin,|m|{
+ let f=File::open(&rp).unwrap();assert!(f.try_lock_shared().is_err());
+ if wrong_signer{authority.sign(m).to_bytes()}else{observer.sign(m).to_bytes()}
+ }).unwrap();
+ match result{
+ RetentionOutcome::Retained{receipt,head}=>{assert!(!wrong_signer);assert_eq!(receipt.disposition,WriteDisposition::LocalComplete);assert_eq!(inspect_receipts(&rp,&at,expected,&head).unwrap(),head);assert!(ReconciledDirectory::open(&gd,&rp,trust_copy(),ikv,rv,expected,&pin,1,tip1,1,&head).is_ok());}
+ RetentionOutcome::Unretained{receipt}=>{assert!(wrong_signer);assert_eq!(receipt.disposition,WriteDisposition::LocalComplete);assert_eq!(std::fs::metadata(&rp).unwrap().len(),0);assert!(ReconciledDirectory::open(&gd,&rp,trust_copy(),ikv,rv,expected,&pin,1,tip1,1,&zero).is_err());}
+ }
+ std::fs::remove_file(rp).unwrap();std::fs::remove_dir_all(gd).unwrap();
+ }
+
+ 
+ let gd=path("restart-g228");std::fs::remove_file(&gd).unwrap();
+ provision_genesis(&gd,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ let rp=path("restart-receipts");let zero=ReceiptHead{count:0,tip:[0;32]};
+ let admitted=ReconciledDirectory::open(&gd,&rp,trust_copy(),ikv,rv,expected,&p0,0,tip0,0,&zero).unwrap();
+ let pending=admitted.prepare(&p0,0,tip0,0,&zero,sf,af,tip1,|m|authority.sign(m).to_bytes()).unwrap();
+ let ib=std::fs::read(gd.join("intents.bin")).unwrap();
+ let pin=IntentPin{count:1,digest:hash(&ib),signature:ik.sign(&pending.checkpoint_message().unwrap()).to_bytes()};
+ let receipt=pending.reconcile_commit(&pin).unwrap();
+ let inspect=|h:&ReceiptHead|inspect_restart(&gd,&rp,&at,&ikv,&rv,expected,&pin,1,tip1,1,h).unwrap();
+ assert_eq!(inspect(&zero).disposition,RestartDisposition::MissingReceipt);
+ let head=retain_receipt(&rp,&at,expected,&zero,&receipt,|m|observer.sign(m).to_bytes()).unwrap();
+ let raw=std::fs::read(&rp).unwrap();
+ assert_eq!(inspect(&zero).disposition,RestartDisposition::UnacknowledgedReceipt);
+ assert_eq!(inspect(&head).disposition,RestartDisposition::Authenticated);
+ for len in 1..RECEIPT_WIDTH{assert_eq!(classify_receipt_restart(&at,expected,&raw[..len],&ib,&zero,RecoveryClass::Published).unwrap().disposition,RestartDisposition::PartialReceipt);}
+ std::fs::write(&rp,&raw[..307]).unwrap();let r=inspect(&zero);assert_eq!(r.disposition,RestartDisposition::PartialReceipt);assert_eq!(r.trailing_bytes,307);assert_eq!(std::fs::read(&rp).unwrap(),raw[..307]);
+ assert_eq!(inspect(&head).disposition,RestartDisposition::Inconsistent);
+ let mut corrupt=raw.clone();corrupt[450]^=1;std::fs::write(&rp,&corrupt).unwrap();assert_eq!(inspect(&zero).disposition,RestartDisposition::Inconsistent);
+ std::fs::write(&rp,[]).unwrap();let mut quarantine=receipt.clone();quarantine.disposition=WriteDisposition::DetachedQuarantine;
+ let qh=retain_receipt(&rp,&at,expected,&zero,&quarantine,|m|observer.sign(m).to_bytes()).unwrap();
+ assert_eq!(inspect(&qh).disposition,RestartDisposition::Quarantined);
+ std::fs::remove_file(rp).unwrap();std::fs::remove_dir_all(gd).unwrap();
+
+ 
+ // Parent retains the exact expected checkpoint BEFORE the child starts.
+ for stage in [8u8,2,4,5,6,7]{
+ let base=path(&format!("kill-g229-{stage}"));std::fs::remove_file(&base).unwrap();std::fs::create_dir(&base).unwrap();
+ let gd=base.join("lineage");let rp=base.join("receipts");
+ provision_genesis(&gd,&at,&ikv,&rv,&c,expected,&genesis,&p0).unwrap();
+ std::fs::write(&rp,[]).unwrap();std::fs::write(base.join("session-frame"),sf).unwrap();std::fs::write(base.join("custody-frame"),af).unwrap();
+ let predicted=pin_intents(&at,&ikv,&encode_intent(&intent),|m|ik.sign(m).to_bytes()).unwrap();
+ let cp=RestartCheckpoint{intent:predicted,published:tip0,published_minimum:0,receipt:ReceiptHead{count:0,tip:[0;32]}};
+ let checkpoint=sign_restart_checkpoint(&at,&ikv,&rv,expected,&cp,|m|root.sign(m).to_bytes()).unwrap();let checkpoint_hash=hash(&checkpoint);
+ create_once(&base.join("checkpoint"),&checkpoint).unwrap();File::open(&base).unwrap().sync_all().unwrap();
+ let mut child=std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact","internal::tests::termination_child","--nocapture"]).env("QUARTZ_G229_CASE",&base).env("QUARTZ_G229_STAGE",stage.to_string()).spawn().unwrap();
+ let deadline=std::time::Instant::now()+std::time::Duration::from_secs(30);
+ loop{
+ if base.join("ready").exists(){break}
+ if let Some(status)=child.try_wait().unwrap(){panic!("child exited before boundary: {status}")}
+ if std::time::Instant::now()>=deadline{let _=child.kill();let _=child.wait();panic!("child boundary timeout")}
+ std::thread::sleep(std::time::Duration::from_millis(10));
+ }
+ child.kill().unwrap();let status=child.wait().unwrap();
+ use std::os::unix::process::ExitStatusExt;
+ assert_eq!(status.signal(),Some(9));
+ let ib=std::fs::read(gd.join("intents.bin")).unwrap();
+ assert_eq!(ib,encode_intent(&intent));
+ let before=[std::fs::read(gd.join("sessions.bin")).unwrap(),std::fs::read(gd.join("custody.bin")).unwrap(),ib,std::fs::read(&rp).unwrap()];
+ assert_eq!(before[0].len(),if stage==8{0}else{257});
+ assert_eq!(before[1].len(),if stage==8||stage==2{200}else{400});
+ assert_eq!(before[3].len(),if stage==8||stage==2||stage==4{0}else{614});
+ let persisted=std::fs::read(base.join("checkpoint")).unwrap();assert_eq!(persisted,checkpoint);
+ let report=inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,expected,&persisted,checkpoint_hash).unwrap();
+
+ let wp=EndorsementPin{epoch:1,predecessor:[0;32],checkpoint:checkpoint_hash};
+ let messages=endorsement_messages(&at,&ikv,&rv,expected,&wp,&persisted).unwrap();
+ let sigs=std::array::from_fn(|i|k[i].sign(&messages[i]).to_bytes());
+ let endorsed=assemble_endorsement(&at,&ikv,&rv,expected,&wp,&persisted,sigs).unwrap();
+ assert_eq!(endorsed.len(),ENDORSEMENT_WIDTH);
+ assert_eq!(verify_endorsement(&at,&ikv,&rv,expected,&wp,&persisted,&endorsed).unwrap(),hash(&endorsed));
+ assert_eq!(inspect_endorsed_restart(&gd,&rp,&at,&ikv,&rv,expected,&wp,&persisted,&endorsed).unwrap().disposition,report.disposition);
+ if stage==7{
+ for i in 0..3{
+ let mut missing=sigs;missing[i]=[0;64];assert!(assemble_endorsement(&at,&ikv,&rv,expected,&wp,&persisted,missing).is_err());
+ let mut duplicate=sigs;duplicate[i]=sigs[(i+1)%3];assert!(assemble_endorsement(&at,&ikv,&rv,expected,&wp,&persisted,duplicate).is_err());
+ }
+ let successor=EndorsementPin{epoch:2,predecessor:hash(&endorsed),checkpoint:checkpoint_hash};
+ assert!(verify_endorsement(&at,&ikv,&rv,expected,&successor,&persisted,&endorsed).is_err());
+ let altered=endorsement_messages(&at,&ikv,&rv,expected,&successor,&persisted).unwrap();
+ let mut split=sigs;split[0]=k[0].sign(&altered[0]).to_bytes();
+ assert!(assemble_endorsement(&at,&ikv,&rv,expected,&successor,&persisted,split).is_err());
+ assert!(verify_endorsement(&at,&ikv,&rv,expected,&wp,&persisted,&endorsed[..303]).is_err());
+ assert!(verify_endorsement(&at,&ikv,&rv,[0xA5;32],&wp,&persisted,&endorsed).is_err());
+ let wrong=EndorsementPin{epoch:1,predecessor:[1;32],checkpoint:checkpoint_hash};
+ assert!(endorsement_messages(&at,&ikv,&rv,expected,&wrong,&persisted).is_err());
+
+ let ep=base.join("endorsement-ledger");create_once(&ep,&[]).unwrap();
+ let eh0=EndorsementHead{epoch:0,tip:[0;32]};
+ let eh1=retain_endorsement(&ep,&at,&ikv,&rv,expected,&eh0,&persisted,&endorsed).unwrap();
+ assert_eq!(eh1.epoch,1);assert_eq!(eh1.tip,hash(&endorsed));
+ assert_eq!(inspect_endorsement_ledger(&ep,&at,&ikv,&rv,expected,&eh1).unwrap(),eh1);
+ assert!(retain_endorsement(&ep,&at,&ikv,&rv,expected,&eh1,&persisted,&endorsed).is_err());
+ let successor=EndorsementPin{epoch:2,predecessor:eh1.tip,checkpoint:checkpoint_hash};
+ let messages=endorsement_messages(&at,&ikv,&rv,expected,&successor,&persisted).unwrap();
+ let e2=assemble_endorsement(&at,&ikv,&rv,expected,&successor,&persisted,std::array::from_fn(|i|k[i].sign(&messages[i]).to_bytes())).unwrap();
+ assert!(retain_endorsement(&ep,&at,&ikv,&rv,expected,&eh0,&persisted,&e2).is_err());
+ let eh2=retain_endorsement(&ep,&at,&ikv,&rv,expected,&eh1,&persisted,&e2).unwrap();
+ assert_eq!(eh2.epoch,2);assert_eq!(inspect_endorsement_ledger(&ep,&at,&ikv,&rv,expected,&eh2).unwrap(),eh2);
+ let full=std::fs::read(&ep).unwrap();assert_eq!(full.len(),2*ENDORSEMENT_RECORD_WIDTH);
+ assert!(inspect_endorsement_ledger(&ep,&at,&ikv,&rv,expected,&eh1).is_err());
+ let mut broken=full.clone();broken[CHECKPOINT_WIDTH+112]^=1;std::fs::write(&ep,&broken).unwrap();assert!(inspect_endorsement_ledger(&ep,&at,&ikv,&rv,expected,&eh2).is_err());
+ std::fs::write(&ep,&full[..ENDORSEMENT_RECORD_WIDTH]).unwrap();assert!(inspect_endorsement_ledger(&ep,&at,&ikv,&rv,expected,&eh2).is_err());
+ std::fs::write(&ep,&full[..full.len()-1]).unwrap();assert!(inspect_endorsement_ledger(&ep,&at,&ikv,&rv,expected,&eh2).is_err());
+ std::fs::write(&ep,&full).unwrap();assert_eq!(inspect_endorsement_ledger(&ep,&at,&ikv,&rv,expected,&eh2).unwrap(),eh2);assert_eq!(std::fs::read(&ep).unwrap(),full);
+
+ let constit=std::fs::read(gd.join("constitution.bin")).unwrap();
+ let evidence=InheritanceEvidence{constitution:&constit,sessions:&before[0],custody:&before[1],intents:&before[2],receipts:&before[3]};
+ assert_eq!(inspect_inherited_endorsements(&ep,&at,&ikv,&rv,expected,&eh2,&evidence).unwrap(),eh2);
+ let advanced=RestartCheckpoint{intent:pin_intents(&at,&ikv,&before[2],|m|ik.sign(m).to_bytes()).unwrap(),published:tip1,published_minimum:1,receipt:replay_receipts(&at,expected,&before[3]).unwrap()};
+ let advanced_raw=sign_restart_checkpoint(&at,&ikv,&rv,expected,&advanced,|m|root.sign(m).to_bytes()).unwrap();
+ let make=|epoch,predecessor,raw:&[u8]|{let pin=EndorsementPin{epoch,predecessor,checkpoint:hash(raw)};let m=endorsement_messages(&at,&ikv,&rv,expected,&pin,raw).unwrap();assemble_endorsement(&at,&ikv,&rv,expected,&pin,raw,std::array::from_fn(|i|k[i].sign(&m[i]).to_bytes())).unwrap()};
+ let e3=make(3,eh2.tip,&advanced_raw);
+ let eh3=retain_inherited_endorsement(&ep,&at,&ikv,&rv,expected,&eh2,&evidence,&advanced_raw,&e3).unwrap();
+ assert_eq!(eh3.epoch,3);
+ let rolled=make(4,eh3.tip,&persisted);
+ assert!(retain_inherited_endorsement(&ep,&at,&ikv,&rv,expected,&eh3,&evidence,&persisted,&rolled).is_err());
+ let stale=RestartCheckpoint{intent:pin_intents(&at,&ikv,&[],|m|ik.sign(m).to_bytes()).unwrap(),published:tip0,published_minimum:0,receipt:ReceiptHead{count:0,tip:[0;32]}};
+ let stale_raw=sign_restart_checkpoint(&at,&ikv,&rv,expected,&stale,|m|root.sign(m).to_bytes()).unwrap();let e4=make(4,eh3.tip,&stale_raw);
+ assert!(retain_inherited_endorsement(&ep,&at,&ikv,&rv,expected,&eh3,&evidence,&stale_raw,&e4).is_err());
+ let mut divergent=advanced_raw.clone();divergent[48]^=1;
+ let digest:Hash=divergent[48..80].try_into().unwrap();
+ let alternative=RestartCheckpoint{intent:IntentPin{count:1,digest,signature:ik.sign(&intent_anchor_message(&at,&ikv,1,digest).unwrap()).to_bytes()},published:tip1,published_minimum:1,receipt:replay_receipts(&at,expected,&before[3]).unwrap()};
+ let alt=sign_restart_checkpoint(&at,&ikv,&rv,expected,&alternative,|m|root.sign(m).to_bytes()).unwrap();let ae=make(4,eh3.tip,&alt);
+ assert!(retain_inherited_endorsement(&ep,&at,&ikv,&rv,expected,&eh3,&evidence,&alt,&ae).is_err());
+ assert_eq!(inspect_inherited_endorsements(&ep,&at,&ikv,&rv,expected,&eh3,&evidence).unwrap(),eh3);
+
+ assert_eq!(inspect_owned_endorsements(&gd,&rp,&ep,&at,&ikv,&rv,expected,&eh3).unwrap(),eh3);
+ let e4=make(4,eh3.tip,&advanced_raw);
+ let raw=std::fs::read(&ep).unwrap();
+ // Mutation bypassing advisory locks must fail before append.
+ assert!(retain_owned_inner(&gd,&rp,&ep,&at,&ikv,&rv,expected,&eh3,&advanced_raw,&e4,||{
+ let competing=OpenOptions::new().read(true).write(true).open(&rp)?;assert!(competing.try_lock().is_err());
+ std::fs::write(&rp,[0])?;Ok(())
+ }).is_err());
+ assert_eq!(std::fs::read(&ep).unwrap(),raw);std::fs::write(&rp,&before[3]).unwrap();
+ // Replaced receipt namespace must fail even with identical bytes.
+ let moved=base.join("receipts-moved");
+ assert!(retain_owned_inner(&gd,&rp,&ep,&at,&ikv,&rv,expected,&eh3,&advanced_raw,&e4,||{
+ std::fs::rename(&rp,&moved)?;std::fs::write(&rp,&before[3])?;Ok(())
+ }).is_err());
+ assert_eq!(std::fs::read(&ep).unwrap(),raw);std::fs::remove_file(&rp).unwrap();std::fs::rename(&moved,&rp).unwrap();
+ assert!(inspect_owned_endorsements(&gd,&rp,&rp,&at,&ikv,&rv,expected,&eh3).is_err());
+ let eh4=retain_owned_endorsement(&gd,&rp,&ep,&at,&ikv,&rv,expected,&eh3,&advanced_raw,&e4).unwrap();
+ assert_eq!(eh4.epoch,4);assert_eq!(inspect_owned_endorsements(&gd,&rp,&ep,&at,&ikv,&rv,expected,&eh4).unwrap(),eh4);
+
+ let e5=make(5,eh4.tip,&advanced_raw);
+ let baseline=std::fs::read(&ep).unwrap();
+ for mode in 0..6{
+ let out=reconcile_endorsement_inner(&gd,&rp,&ep,&at,&ikv,&rv,expected,&eh4,&advanced_raw,&e5,|stage|{
+ if mode==0&&stage==0||mode==2&&stage==1||mode==3&&stage==2{return Err(bad())}
+ if mode==4&&stage==2{std::fs::write(&rp,[0])?;}
+ if mode==5&&stage==2{std::fs::rename(&ep,base.join("endorsement-detached"))?;std::fs::write(&ep,&baseline)?;}
+ Ok(())
+ },|f,r|{if mode==1{f.write_all(&r[..296])?;Err(bad())}else{f.write_all(r)}}).unwrap();
+ let want=match mode{0=>EndorsementDisposition::Unchanged,1=>EndorsementDisposition::Partial,2|3=>EndorsementDisposition::CompleteUnconfirmed,4=>EndorsementDisposition::Conflicting,_=>EndorsementDisposition::Detached};
+ assert_eq!(out.disposition,want);assert_eq!(out.synchronized,mode>=3);
+ assert_eq!(out.observed_bytes,Some(baseline.len()+match mode{0=>0,1=>296,_=>592}));
+ if mode==5{std::fs::remove_file(&ep).unwrap();std::fs::rename(base.join("endorsement-detached"),&ep).unwrap();}
+ // Test fixture restoration only, never a production recovery operation.
+ std::fs::write(&ep,&baseline).unwrap();std::fs::write(&rp,&before[3]).unwrap();
+ }
+ let result=reconcile_owned_endorsement(&gd,&rp,&ep,&at,&ikv,&rv,expected,&eh4,&advanced_raw,&e5).unwrap();
+ assert_eq!(result.disposition,EndorsementDisposition::Retained);assert!(result.synchronized);
+ assert_eq!(inspect_owned_endorsements(&gd,&rp,&ep,&at,&ikv,&rv,expected,&result.candidate).unwrap(),result.candidate);
+ assert!(reconcile_owned_endorsement(&gd,&rp,&ep,&at,&ikv,&rv,expected,&eh4,&advanced_raw,&e5).is_err());
+
+ let ah0=AttemptHead{count:0,tip:[0;32]};
+ let apath=base.join("attempts");create_once(&apath,&[]).unwrap();
+ let h5=result.candidate.clone();let e6=make(6,h5.tip,&advanced_raw);
+ let mut record=advanced_raw.clone();record.extend(&e6);
+ let p6=AttemptPin{prior:h5.clone(),candidate:EndorsementHead{epoch:6,tip:hash(&e6)},record:hash(&record)};
+ let sig=root.sign(&attempt_signing_message(expected,&ah0,&p6).unwrap()).to_bytes();
+ let before6=std::fs::read(&ep).unwrap();
+ assert!(reconcile_registered_endorsement(&gd,&rp,&ep,&apath,&at,&ikv,&rv,expected,&h5,&ah0,&advanced_raw,&e6,[0;64]).is_err());
+ assert_eq!(std::fs::read(&apath).unwrap().len(),0);
+ let attempt=registered_inner(&gd,&rp,&ep,&apath,&at,&ikv,&rv,expected,&h5,&ah0,&advanced_raw,&e6,sig,|stage|if stage==0{Err(bad())}else{Ok(())},|f,r|f.write_all(r)).unwrap();
+ assert_eq!(attempt.observation.disposition,EndorsementDisposition::Unchanged);
+ assert_eq!(attempt.attempt.count,1);assert_eq!(std::fs::read(&apath).unwrap().len(),ATTEMPT_WIDTH);
+ assert_eq!(std::fs::read(&ep).unwrap(),before6);
+ assert_eq!(inspect_attempts(&apath,&at,&ikv,&rv,expected,&attempt.attempt).unwrap(),attempt.attempt);
+ assert!(reconcile_registered_endorsement(&gd,&rp,&ep,&apath,&at,&ikv,&rv,expected,&h5,&ah0,&advanced_raw,&e6,sig).is_err());
+ let fresh=root.sign(&attempt_signing_message(expected,&attempt.attempt,&p6).unwrap()).to_bytes();
+ assert!(reconcile_registered_endorsement(&gd,&rp,&ep,&apath,&at,&ikv,&rv,expected,&h5,&attempt.attempt,&advanced_raw,&e6,fresh).is_err());
+ // Separate fixture: successful consumption and next sequential attempt.
+ let okpath=base.join("attempts-success");create_once(&okpath,&[]).unwrap();
+ let ok=reconcile_registered_endorsement(&gd,&rp,&ep,&okpath,&at,&ikv,&rv,expected,&h5,&ah0,&advanced_raw,&e6,sig).unwrap();
+ assert_eq!(ok.observation.disposition,EndorsementDisposition::Retained);
+ let h6=ok.observation.candidate.clone();let e7=make(7,h6.tip,&advanced_raw);
+ let mut r7=advanced_raw.clone();r7.extend(&e7);
+ let p7=AttemptPin{prior:h6.clone(),candidate:EndorsementHead{epoch:7,tip:hash(&e7)},record:hash(&r7)};
+ let sig7=root.sign(&attempt_signing_message(expected,&ok.attempt,&p7).unwrap()).to_bytes();
+ let ok2=reconcile_registered_endorsement(&gd,&rp,&ep,&okpath,&at,&ikv,&rv,expected,&h6,&ok.attempt,&advanced_raw,&e7,sig7).unwrap();
+ assert_eq!(ok2.observation.disposition,EndorsementDisposition::Retained);assert_eq!(ok2.attempt.count,2);
+ assert_eq!(inspect_attempts(&okpath,&at,&ikv,&rv,expected,&ok2.attempt).unwrap(),ok2.attempt);
+
+ // Fresh test namespace bound to specific persistent objects before use.
+ let bp=base.join("attempts-bound");create_once(&bp,&[]).unwrap();
+ let h7=ok2.observation.candidate.clone();let e8=make(8,h7.tip,&advanced_raw);
+ let mut r8=advanced_raw.clone();r8.extend(&e8);
+ let p8=AttemptPin{prior:h7.clone(),candidate:EndorsementHead{epoch:8,tip:hash(&e8)},record:hash(&r8)};
+ let b=capture_registry_binding(&gd,&rp,&ep,&bp,&at,&ikv,&rv,expected,[0x39;32],&h7).unwrap();
+ let manifest=assemble_registry_binding(&at,&ikv,&rv,expected,&b,root.sign(&registry_signing_message(expected,&b).unwrap()).to_bytes()).unwrap();
+ let fixed=hash(&manifest);let sig8=root.sign(&attempt_signing_message(expected,&ah0,&p8).unwrap()).to_bytes();
+ let original=std::fs::read(&ep).unwrap();
+ let consumed=bound_inner(&gd,&rp,&ep,&bp,&at,&ikv,&rv,expected,&manifest,fixed,&h7,&ah0,&advanced_raw,&e8,sig8,|stage|if stage==0{Err(bad())}else{Ok(())},|f,r|f.write_all(r)).unwrap();
+ assert_eq!(consumed.observation.disposition,EndorsementDisposition::Unchanged);
+ let retained=std::fs::read(&bp).unwrap();
+
+ let wp=RegistryWitnessPin{binding:fixed,attempt:consumed.attempt.clone(),endorsement:h7.clone(),epoch:1,predecessor:[0;32]};
+ let wm=registry_witness_messages(&at,&ikv,&rv,expected,&manifest,&wp).unwrap();
+ let ws=std::array::from_fn(|i|k[i].sign(&wm[i]).to_bytes());
+ let wr=assemble_registry_witness(&at,&ikv,&rv,expected,&manifest,&wp,ws).unwrap();
+ let wh=hash(&wr);
+ assert_eq!(wr.len(),REGISTRY_WITNESS_WIDTH);
+ assert!(inspect_witnessed_registry(&gd,&rp,&ep,&bp,&at,&ikv,&rv,expected,&manifest,&wp,&wr,wh).unwrap());
+ for i in 0..3{let mut duplicate=ws;duplicate[i]=ws[(i+1)%3];assert!(assemble_registry_witness(&at,&ikv,&rv,expected,&manifest,&wp,duplicate).is_err());}
+ let stale=RegistryWitnessPin{attempt:ah0.clone(),..wp.clone()};
+ let sm=registry_witness_messages(&at,&ikv,&rv,expected,&manifest,&stale).unwrap();
+ let mut diverge=ws;diverge[0]=k[0].sign(&sm[0]).to_bytes();
+ assert!(assemble_registry_witness(&at,&ikv,&rv,expected,&manifest,&wp,diverge).is_err());
+ let sr=assemble_registry_witness(&at,&ikv,&rv,expected,&manifest,&stale,std::array::from_fn(|i|k[i].sign(&sm[i]).to_bytes())).unwrap();
+ assert!(verify_registry_witness(&at,&ikv,&rv,expected,&manifest,&stale,&sr,wh).is_err());
+ assert!(inspect_witnessed_registry(&gd,&rp,&ep,&bp,&at,&ikv,&rv,expected,&manifest,&stale,&sr,hash(&sr)).is_err());
+ assert!(verify_registry_witness(&at,&ikv,&rv,[0x42;32],&manifest,&wp,&wr,wh).is_err());
+ println!("G241 registry witnesses: pending consumed attempt authenticated; duplicate, divergent, stale and foreign context rejected");
+
+ // Truncation against a fixed retained attempt highwater.
+ std::fs::write(&bp,[]).unwrap();assert!(inspect_attempts(&bp,&at,&ikv,&rv,expected,&consumed.attempt).is_err());
+ std::fs::write(&bp,&retained).unwrap();
+ // Replacement with identical bytes cannot restore authority.
+ let oldbp=base.join("attempts-bound-old");std::fs::rename(&bp,&oldbp).unwrap();create_once(&bp,&[]).unwrap();
+ assert!(reconcile_bound_endorsement(&gd,&rp,&ep,&bp,&at,&ikv,&rv,expected,&manifest,fixed,&h7,&ah0,&advanced_raw,&e8,sig8).is_err());
+ let replacement=capture_registry_binding(&gd,&rp,&ep,&bp,&at,&ikv,&rv,expected,[0x39;32],&h7).unwrap();
+ let new_manifest=assemble_registry_binding(&at,&ikv,&rv,expected,&replacement,root.sign(&registry_signing_message(expected,&replacement).unwrap()).to_bytes()).unwrap();
+ assert!(reconcile_bound_endorsement(&gd,&rp,&ep,&bp,&at,&ikv,&rv,expected,&new_manifest,fixed,&h7,&ah0,&advanced_raw,&e8,sig8).is_err());
+ assert_eq!(std::fs::read(&ep).unwrap(),original);
+ // Negative control: replacing BOTH trusted manifest and attempt highwater permits new enrollment.
+ let control=reconcile_bound_endorsement(&gd,&rp,&ep,&bp,&at,&ikv,&rv,expected,&new_manifest,hash(&new_manifest),&h7,&ah0,&advanced_raw,&e8,sig8).unwrap();
+ assert_eq!(control.observation.disposition,EndorsementDisposition::Retained);
+
+ let np=base.join("attempts-witnessed");create_once(&np,&[]).unwrap();
+ let h8=control.observation.candidate.clone();let e9=make(9,h8.tip,&advanced_raw);
+ let mut r9=advanced_raw.clone();r9.extend(&e9);
+ let p9=AttemptPin{prior:h8.clone(),candidate:EndorsementHead{epoch:9,tip:hash(&e9)},record:hash(&r9)};
+ let nb=capture_registry_binding(&gd,&rp,&ep,&np,&at,&ikv,&rv,expected,[0x42;32],&h8).unwrap();
+ let nm=assemble_registry_binding(&at,&ikv,&rv,expected,&nb,root.sign(&registry_signing_message(expected,&nb).unwrap()).to_bytes()).unwrap();
+ let wp9=RegistryWitnessPin{binding:hash(&nm),attempt:ah0.clone(),endorsement:h8.clone(),epoch:1,predecessor:[0;32]};
+ let wm9=registry_witness_messages(&at,&ikv,&rv,expected,&nm,&wp9).unwrap();
+ let w9=assemble_registry_witness(&at,&ikv,&rv,expected,&nm,&wp9,std::array::from_fn(|i|k[i].sign(&wm9[i]).to_bytes())).unwrap();
+ let w9h=hash(&w9);
+ let a9=root.sign(&witnessed_attempt_signing_message(expected,&ah0,&p9,wp9.binding,w9h).unwrap()).to_bytes();
+ let wrong=root.sign(&witnessed_attempt_signing_message(expected,&ah0,&p9,fixed,w9h).unwrap()).to_bytes();
+ let legacy=root.sign(&attempt_signing_message(expected,&ah0,&p9).unwrap()).to_bytes();
+ for sig in [wrong,legacy]{assert!(reconcile_witnessed_endorsement(&gd,&rp,&ep,&np,&at,&ikv,&rv,expected,&nm,&wp9,&w9,w9h,&advanced_raw,&e9,sig).is_err());}
+ assert!(reconcile_witnessed_endorsement(&gd,&rp,&ep,&np,&at,&ikv,&rv,expected,&nm,&wp9,&w9,[0;32],&advanced_raw,&e9,a9).is_err());
+ assert!(std::fs::read(&np).unwrap().is_empty());
+ assert!(!inspect_witnessed_attempts(&gd,&rp,&ep,&np,&at,&ikv,&rv,expected,&nm,&wp9,&w9,w9h).unwrap());
+ let done=reconcile_witnessed_endorsement(&gd,&rp,&ep,&np,&at,&ikv,&rv,expected,&nm,&wp9,&w9,w9h,&advanced_raw,&e9,a9).unwrap();
+ assert_eq!(done.observation.disposition,EndorsementDisposition::Retained);assert_eq!(std::fs::read(&np).unwrap().len(),WITNESSED_ATTEMPT_WIDTH);
+ assert!(reconcile_witnessed_endorsement(&gd,&rp,&ep,&np,&at,&ikv,&rv,expected,&nm,&wp9,&w9,w9h,&advanced_raw,&e9,a9).is_err());
+ let wp10=RegistryWitnessPin{binding:wp9.binding,attempt:done.attempt.clone(),endorsement:done.observation.candidate.clone(),epoch:2,predecessor:w9h};
+ let m10=registry_witness_messages(&at,&ikv,&rv,expected,&nm,&wp10).unwrap();let w10=assemble_registry_witness(&at,&ikv,&rv,expected,&nm,&wp10,std::array::from_fn(|i|k[i].sign(&m10[i]).to_bytes())).unwrap();
+ assert!(!inspect_witnessed_attempts(&gd,&rp,&ep,&np,&at,&ikv,&rv,expected,&nm,&wp10,&w10,hash(&w10)).unwrap());
+ println!("G242 witnessed mutation: wrong registry, legacy signature, wrong witness pin and replay rejected; bound attempt retained and inspected");
+
+ println!("G239 bound registry: fixed attempt truncation, replacement identity and re-signed manifest rejected; coordinated trust replacement negative control retained");
+
+ println!("G238 attempt consumption: invalid signature rejected, unchanged append consumes authority, stale and fresh retry denied, two successive registered appends");
+
+ println!("G237 endorsement ambiguity: unchanged, partial, complete unconfirmed before/after sync, conflicting, detached and retained outcomes");
+
+ println!("G236 retained snapshot: competing writer, receipt byte drift, identity substitution, alias rejection and exact append");
+
+ println!("G235 authenticated prefix inheritance: publication and receipt advance accepted; stale intent, rollback and re-signed equal-count digest rejected");
+
+ println!("G234 endorsement ledger: sequential epochs, stale head, duplicate, corruption, truncation and partial frame checks");
+
+ println!("G233 unanimous endorsement: missing, duplicate, stale, divergent, wrong context and malformed frame rejected");
+ }
+
+ let mut corrupt=persisted.clone();corrupt[48]^=1;assert!(inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,expected,&corrupt,checkpoint_hash).is_err());
+ assert!(inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,expected,&persisted,[0;32]).is_err());
+ assert_eq!(report.disposition,if stage==8||stage==2||stage==4{RestartDisposition::MissingReceipt}else{RestartDisposition::UnacknowledgedReceipt});
+ assert_eq!(before,[std::fs::read(gd.join("sessions.bin")).unwrap(),std::fs::read(gd.join("custody.bin")).unwrap(),std::fs::read(gd.join("intents.bin")).unwrap(),std::fs::read(&rp).unwrap()]);
+
+ // Adversarial replacement under genuine fixture keys, against the fixed pre-launch digest.
+ if stage==7{
+ let stale=RestartCheckpoint{intent:pin_intents(&at,&ikv,&[],|m|ik.sign(m).to_bytes()).unwrap(),published:tip0,published_minimum:0,receipt:ReceiptHead{count:0,tip:[0;32]}};
+ let stale_raw=sign_restart_checkpoint(&at,&ikv,&rv,expected,&stale,|m|root.sign(m).to_bytes()).unwrap();
+ assert!(decode_restart_checkpoint(&at,&ikv,&rv,expected,&stale_raw,hash(&stale_raw)).is_ok());
+ assert!(inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,expected,&stale_raw,checkpoint_hash).is_err());
+ // Authentic stale checkpoint still cannot explain the observed successor inventory.
+ assert!(inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,expected,&stale_raw,hash(&stale_raw)).is_err());
+ let mut altered=before[2].clone();
+ // Change the claimed intent digest and sign both checkpoint layers. The altered ledger itself is not valid.
+ altered[0]^=1;
+ let digest=hash(&altered);
+ let altered_pin=IntentPin{count:1,digest,signature:ik.sign(&intent_anchor_message(&at,&ikv,1,digest).unwrap()).to_bytes()};
+ let replacement=RestartCheckpoint{intent:altered_pin,published:tip0,published_minimum:0,receipt:ReceiptHead{count:0,tip:[0;32]}};
+ let replacement_raw=sign_restart_checkpoint(&at,&ikv,&rv,expected,&replacement,|m|root.sign(m).to_bytes()).unwrap();
+ assert!(decode_restart_checkpoint(&at,&ikv,&rv,expected,&replacement_raw,hash(&replacement_raw)).is_ok());
+ assert!(inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,expected,&replacement_raw,checkpoint_hash).is_err());
+ assert!(inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,expected,&replacement_raw,hash(&replacement_raw)).is_err());
+ // Coordinated root-signed receipt/publication repinning over unchanged valid transaction bytes.
+ let alternate_head=replay_receipts(&at,expected,&before[3]).unwrap();
+ let coordinated=RestartCheckpoint{intent:pin_intents(&at,&ikv,&before[2],|m|ik.sign(m).to_bytes()).unwrap(),published:tip1,published_minimum:1,receipt:alternate_head};
+ let coordinated_raw=sign_restart_checkpoint(&at,&ikv,&rv,expected,&coordinated,|m|root.sign(m).to_bytes()).unwrap();
+ assert!(decode_restart_checkpoint(&at,&ikv,&rv,expected,&coordinated_raw,hash(&coordinated_raw)).is_ok());
+ assert!(inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,expected,&coordinated_raw,checkpoint_hash).is_err());
+ // Explicit negative control: replacing the trusted digest changes the authority boundary.
+ assert_eq!(inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,expected,&coordinated_raw,hash(&coordinated_raw)).unwrap().disposition,RestartDisposition::Authenticated);
+ let foreign=[0xA5;32];assert_ne!(foreign,expected);
+ let foreign_raw=sign_restart_checkpoint(&at,&ikv,&rv,foreign,&coordinated,|m|root.sign(m).to_bytes()).unwrap();
+ assert!(decode_restart_checkpoint(&at,&ikv,&rv,foreign,&foreign_raw,hash(&foreign_raw)).is_ok());
+ assert!(decode_restart_checkpoint(&at,&ikv,&rv,expected,&foreign_raw,hash(&foreign_raw)).is_err());
+ assert!(inspect_checkpoint_restart(&gd,&rp,&at,&ikv,&rv,foreign,&foreign_raw,hash(&foreign_raw)).is_err());
+ let mut unsigned=coordinated_raw.clone();unsigned[287]^=1;
+ assert!(decode_restart_checkpoint(&at,&ikv,&rv,expected,&unsigned,hash(&unsigned)).is_err());
+ println!("G231 fixed-pin adversarial checks: stale, altered digest, coordinated repin, foreign constitution, bad signature; repinned negative control authenticated");
+ }
+
+ println!("PREPINNED SIGKILL stage={stage} disposition={:?} bytes={:?}",report.disposition,before.iter().map(Vec::len).collect::<Vec<_>>());
+ std::fs::remove_dir_all(base).unwrap();
+ }
+
+ for f in [p,q,l,a]{std::fs::remove_file(f).unwrap();}
+
+ }
+
+ // Fresh test process enters the production guard, then blocks at a selected
+ // boundary until its parent terminates it with Child::kill (SIGKILL on Unix).
+ #[test]
+ fn termination_child(){
+ let Ok(base)=std::env::var("QUARTZ_G229_CASE")else{return};
+ let stage:u8=std::env::var("QUARTZ_G229_STAGE").unwrap().parse().unwrap();
+ let base=std::path::PathBuf::from(base);let gd=base.join("lineage");let rp=base.join("receipts");
+ let(p,k,s,_j,jp,ap)=fixture("g229-child");drop(s);std::fs::remove_file(&p).unwrap();
+ let ja=k[4].verifying_key();let aa=k[5].verifying_key();
+ let observer=SigningKey::from_bytes(&[7;32]);let authority=SigningKey::from_bytes(&[8;32]);let anchor=SigningKey::from_bytes(&[9;32]);let custodian=SigningKey::from_bytes(&[10;32]);
+ let ik=SigningKey::from_bytes(&[11;32]);let root=SigningKey::from_bytes(&[12;32]);
+ let t=Trust{witnesses:[k[0].verifying_key(),k[1].verifying_key(),k[2].verifying_key()],ledger:[7;32],genesis:[8;32],writer:k[3].verifying_key(),journal_authority:&ja,journal_pin:&jp,journal_minimum:2,archive_authority:&aa,archive_pin:&ap,archive_minimum:3};
+ let trust=ArchiveTrust{observer:observer.verifying_key(),authority:authority.verifying_key(),trust:&t,anchor:anchor.verifying_key(),custodian:custodian.verifying_key()};
+ let ikv=ik.verifying_key();let rv=root.verifying_key();
+ let envelope=std::fs::read(gd.join("constitution.bin")).unwrap();
+ let expected=hash(&envelope[10..]);let c=decode_constitution(&envelope,&trust,&ikv,&rv,expected).unwrap();
+ let p0=pin_intents(&trust,&ikv,&[],|m|ik.sign(m).to_bytes()).unwrap();
+ let sf:[u8;257]=std::fs::read(base.join("session-frame")).unwrap().try_into().unwrap();
+ let af:[u8;200]=std::fs::read(base.join("custody-frame")).unwrap().try_into().unwrap();
+ let mut archive=std::fs::read(gd.join("custody.bin")).unwrap();archive.extend(af);let next=custody_digest(&decode_custody(&archive).unwrap()[1].receipt);
+ let zero=ReceiptHead{count:0,tip:[0;32]};
+ let opened=ReconciledDirectory::open(&gd,&rp,trust,ikv,rv,expected,&p0,0,c.initial_custody,0,&zero).unwrap();
+ let pending=opened.prepare(&p0,0,c.initial_custody,0,&zero,sf,af,next,|m|authority.sign(m).to_bytes()).unwrap();
+ let raw=std::fs::read(base.join("checkpoint")).unwrap();
+ let cp=decode_restart_checkpoint(&ArchiveTrust{observer:observer.verifying_key(),authority:authority.verifying_key(),trust:&t,anchor:anchor.verifying_key(),custodian:custodian.verifying_key()},&ikv,&rv,expected,&raw,hash(&raw)).unwrap();
+ let pin=cp.intent;
+ let stop=|n:u8|->io::Result<()>{if n==stage{std::fs::write(base.join("ready"),[n])?;loop{std::thread::park();}}Ok(())};
+ if stage==8{stop(8).unwrap();}
+ pending.commit_retain_inner(&pin,|m|observer.sign(m).to_bytes(),stop).unwrap();
+ let _=std::fs::remove_file(p);
+ panic!("termination boundary was not reached");
+ }
+
+}
+
+}
+pub use internal::{WITNESSED_ATTEMPT_WIDTH,witnessed_attempt_signing_message,reconcile_witnessed_endorsement,inspect_witnessed_attempts,REGISTRY_WITNESS_WIDTH,RegistryWitnessPin,registry_witness_messages,assemble_registry_witness,verify_registry_witness,inspect_witnessed_registry,REGISTRY_BINDING_WIDTH,RegistryBinding,registry_signing_message,assemble_registry_binding,capture_registry_binding,ATTEMPT_WIDTH,ATTEMPT_LIMIT,AttemptHead,AttemptPin,RegisteredObservation,attempt_signing_message,inspect_attempts,EndorsementDisposition,EndorsementObservation,inspect_owned_endorsements,ENDORSEMENT_RECORD_WIDTH,ENDORSEMENT_LIMIT,EndorsementHead,ENDORSEMENT_WIDTH,EndorsementPin,endorsement_messages,assemble_endorsement,verify_endorsement,inspect_endorsed_restart,CHECKPOINT_WIDTH,RestartCheckpoint,sign_restart_checkpoint,decode_restart_checkpoint,inspect_checkpoint_restart,RestartDisposition,RestartReport,inspect_restart,RetentionOutcome,ReconciledDirectory,RECEIPT_WIDTH,RECEIPT_LIMIT,ReceiptHead,retain_receipt,inspect_receipts,ObjectReceipt,WriteDisposition,ProvisionState,provision_genesis,inspect_genesis,ENVELOPE_WIDTH,encode_constitution,decode_constitution,Constitution,constitution_digest,sign_constitution,Hash,Anchor,JournalPin,Trust,Observation,SignedObservation,SessionPin,CustodyReceipt,CustodyEntry,ChainReport,ArchiveTrust,TransactionIntent,RecoveryClass,IntentPin,Pending,observe_pair,replay_custody,encode_custody,decode_custody,recover_archive,classify_transaction,encode_intent,decode_intent,pin_intents,recover_anchored_intents,receipt_digest,session_pin_message,genesis_custody_message};
