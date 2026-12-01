@@ -1609,7 +1609,7 @@ mod tests{
  let Ok(base)=std::env::var("QUARTZ_G229_CASE")else{return};
  let stage:u8=std::env::var("QUARTZ_G229_STAGE").unwrap().parse().unwrap();
  let base=std::path::PathBuf::from(base);let gd=base.join("lineage");let rp=base.join("receipts");
- let(p,k,s,j,jp,ap)=fixture("g229-child");drop(s);
+ let(p,k,s,_j,jp,ap)=fixture("g229-child");drop(s);std::fs::remove_file(&p).unwrap();
  let ja=k[4].verifying_key();let aa=k[5].verifying_key();
  let observer=SigningKey::from_bytes(&[7;32]);let authority=SigningKey::from_bytes(&[8;32]);let anchor=SigningKey::from_bytes(&[9;32]);let custodian=SigningKey::from_bytes(&[10;32]);
  let ik=SigningKey::from_bytes(&[11;32]);let root=SigningKey::from_bytes(&[12;32]);
@@ -1621,7 +1621,7 @@ mod tests{
  let p0=pin_intents(&trust,&ikv,&[],|m|ik.sign(m).to_bytes()).unwrap();
  let sf:[u8;257]=std::fs::read(base.join("session-frame")).unwrap().try_into().unwrap();
  let af:[u8;200]=std::fs::read(base.join("custody-frame")).unwrap().try_into().unwrap();
- let next=custody_digest(&decode_custody(&af).unwrap()[0].receipt);
+ let mut archive=std::fs::read(gd.join("custody.bin")).unwrap();archive.extend(af);let next=custody_digest(&decode_custody(&archive).unwrap()[1].receipt);
  let zero=ReceiptHead{count:0,tip:[0;32]};
  let opened=ReconciledDirectory::open(&gd,&rp,trust,ikv,rv,expected,&p0,0,c.initial_custody,0,&zero).unwrap();
  let pending=opened.prepare(&p0,0,c.initial_custody,0,&zero,sf,af,next,|m|authority.sign(m).to_bytes()).unwrap();
