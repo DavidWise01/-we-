@@ -1,0 +1,17 @@
+name: Quartz G227 unified retention
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g227.yml'
+      - 'rust/quartz/qa/g227/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 35fa82c4083da928367cf35aa08503e9362ad81a
+      - run: cargo test --manifest-path rust/quartz/qa/g227/Cargo.toml -- --test-threads=1
