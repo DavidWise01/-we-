@@ -1,0 +1,18 @@
+name: Quartz G239 registry binding
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g239.yml'
+      - 'rust/quartz/qa/g239/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 010702e763e793b771a6f30858a7501c0065d8fc
+      - run: cargo test --manifest-path rust/quartz/qa/g239/Cargo.toml -- --test-threads=1 --nocapture
