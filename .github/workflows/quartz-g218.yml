@@ -1,0 +1,17 @@
+name: Quartz G218 guarded genesis provisioning
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g218.yml'
+      - 'rust/quartz/qa/g218/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3f1b9deddee38f24b66fc7c6d9b4f75046d6af7c
+      - run: cargo test --manifest-path rust/quartz/qa/g218/Cargo.toml -- --test-threads=1
