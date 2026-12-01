@@ -1,0 +1,17 @@
+name: Quartz G221 descriptor-relative traversal
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g221.yml'
+      - 'rust/quartz/qa/g221/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 118a5ceabbc5168cf62e8c0af7ee79558d94d2db
+      - run: cargo test --manifest-path rust/quartz/qa/g221/Cargo.toml -- --test-threads=1
