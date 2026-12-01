@@ -1,0 +1,18 @@
+name: Quartz G238 attempt consumption
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g238.yml'
+      - 'rust/quartz/qa/g238/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 59372f4dfe39fbea2eb7728e8884d5fb556fb957
+      - run: cargo test --manifest-path rust/quartz/qa/g238/Cargo.toml -- --test-threads=1 --nocapture
