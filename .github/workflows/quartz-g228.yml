@@ -1,0 +1,17 @@
+name: Quartz G228 restart classification
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g228.yml'
+      - 'rust/quartz/qa/g228/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7d8daa159ded4eeec6fcfbfe1c7f488d4197e341
+      - run: cargo test --manifest-path rust/quartz/qa/g228/Cargo.toml -- --test-threads=1
