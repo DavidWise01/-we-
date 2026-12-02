@@ -1,0 +1,17 @@
+name: Quartz G274 fracture harness
+on:
+  push:
+    paths:
+      - 'rust/quartz/qa/g274/**'
+      - '.github/workflows/quartz-g274.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: cargo +1.89.0 test --manifest-path rust/quartz/qa/g274/Cargo.toml
