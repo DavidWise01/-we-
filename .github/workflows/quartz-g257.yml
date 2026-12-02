@@ -14,5 +14,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 1adc6eacce06997fcc20f7ae66eb28f9e76d6af7
+          ref: e8dd7308a21eb5ed41a01d335cb24fea6e3f5979
       - run: cargo test --release --manifest-path rust/quartz/qa/g257/Cargo.toml -- --test-threads=1 --nocapture
