@@ -1,0 +1,12 @@
+[package]
+name="quartz-g275"
+version="0.1.0"
+edition="2021"
+rust-version="1.89"
+[dependencies]
+quartz-g266={path="../g266"}
+quartz-g270={path="../g270"}
+quartz-g273={path="../g273"}
+quartz-g274={path="../g274"}
+ed25519-dalek="=2.2.0"
+sha2="=0.10.9"
