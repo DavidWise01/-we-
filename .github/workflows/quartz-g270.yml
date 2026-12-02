@@ -1,0 +1,20 @@
+name: Quartz G270 verification core
+on:
+  push:
+    paths:
+      - 'rust/quartz/qa/g270/**'
+      - '.github/workflows/quartz-g270.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: rust/quartz/qa/g270
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: cargo +1.89.0 test --all-targets
