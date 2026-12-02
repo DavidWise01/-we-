@@ -1,0 +1,18 @@
+name: Quartz G259 succession fractures
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g259.yml'
+      - 'rust/quartz/qa/g259/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ac87afb8613a547f84a5f73d4ff3a939401631ee
+      - run: cargo test --release --manifest-path rust/quartz/qa/g259/Cargo.toml -- --test-threads=1 --nocapture
