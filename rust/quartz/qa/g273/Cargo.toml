@@ -1,0 +1,9 @@
+[package]
+name="quartz-g273"
+version="0.1.0"
+edition="2021"
+rust-version="1.89"
+[dependencies]
+quartz-g266={path="../g266"}
+quartz-g270={path="../g270"}
+sha2="=0.10.9"
