@@ -1,0 +1,18 @@
+name: Quartz G263 archive identity
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g263.yml'
+      - 'rust/quartz/qa/g263/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ffe009e2e978e714a1c0f3aa76f3028eef7e17c5
+      - run: cargo test --release --manifest-path rust/quartz/qa/g263/Cargo.toml -- --test-threads=1 --nocapture
