@@ -1,0 +1,18 @@
+name: Quartz G262 mixed authority
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g262.yml'
+      - 'rust/quartz/qa/g262/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a486902714d7029c4b11c6933d5738143c722c47
+      - run: cargo test --release --manifest-path rust/quartz/qa/g262/Cargo.toml -- --test-threads=1 --nocapture
