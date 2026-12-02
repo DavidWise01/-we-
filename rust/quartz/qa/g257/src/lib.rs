@@ -3225,6 +3225,7 @@ mod tests{
  assert_eq!(inspect_raw_finality(&rawp,&at,expected,&old,&oraw,hash(&oraw)).unwrap(),streamed);
  assert!(inspect_raw_finality(&rawp,&at,expected,&rp_final,&rf,rh).is_err());
 
+ {
  let sl=base.join("raw-finality-succession");create_once(&sl,&[]).unwrap();
  let zero=RawSuccessionHead{count:0,tip:[0;32]};
  let m=raw_succession_messages(&at,expected,&zero,&oraw).unwrap();
@@ -3252,6 +3253,8 @@ mod tests{
  std::fs::write(&sl,&preserved).unwrap();std::fs::write(&rawp,&frozen).unwrap();assert!(inspect_raw_succession(&rawp,&sl,&at,expected,xbind,fg,pin,&two).is_err());
  std::fs::write(&rawp,&epreserve).unwrap();assert_eq!(inspect_raw_succession(&rawp,&sl,&at,expected,xbind,fg,pin,&two).unwrap(),two);
  println!("G257 raw succession: two checkpoints retained; wrong genesis, stale head, no advance, torn and reordered checkpoints and raw prefix rollback rejected");
+ }
+
 
  println!("G255 raw finality: exact byte capacity authenticated unanimously; duplicate signer, false byte highwater and fixed-pin substitution rejected; repinned alternate inventory accepted as negative control");
 
