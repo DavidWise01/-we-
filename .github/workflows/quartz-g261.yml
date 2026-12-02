@@ -1,0 +1,18 @@
+name: Quartz G261 mixed evidence
+on:
+  push:
+    paths:
+      - '.github/workflows/quartz-g261.yml'
+      - 'rust/quartz/qa/g261/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6507ef6d751b4e8e1db4dcfe04d71965d2426b36
+      - run: cargo test --release --manifest-path rust/quartz/qa/g261/Cargo.toml -- --test-threads=1 --nocapture
