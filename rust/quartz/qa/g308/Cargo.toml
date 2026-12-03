@@ -1,0 +1,13 @@
+[package]
+name="quartz-g308"
+version="0.1.0"
+edition="2021"
+rust-version="1.89"
+[dependencies]
+quartz-g302={path="../g302"}
+quartz-g300={path="../g300"}
+quartz-g305={path="../g305"}
+sha2="=0.10.9"
+libc="=0.2.177"
+[dev-dependencies]
+ed25519-dalek="=2.2.0"
