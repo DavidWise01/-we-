@@ -1,0 +1,10 @@
+[package]
+name="quartz-g300"
+version="0.1.0"
+edition="2021"
+rust-version="1.89"
+[dependencies]
+quartz-g293={path="../g293"}
+quartz-g291={path="../g291"}
+quartz-g299={path="../g299"}
+ed25519-dalek="=2.2.0"
