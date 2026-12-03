@@ -1,0 +1,17 @@
+name: Quartz G294 unified sixth family retention
+on:
+  push:
+    paths:
+      - 'rust/quartz/qa/g294/**'
+      - '.github/workflows/quartz-g294.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: cargo +1.89.0 test --release --manifest-path rust/quartz/qa/g294/Cargo.toml
