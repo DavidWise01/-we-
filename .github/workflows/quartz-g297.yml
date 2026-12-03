@@ -1,0 +1,17 @@
+name: Quartz G297 sixth family incremental writer
+on:
+  push:
+    paths:
+      - 'rust/quartz/qa/g297/**'
+      - '.github/workflows/quartz-g297.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: cargo +1.89.0 test --release --manifest-path rust/quartz/qa/g297/Cargo.toml
