@@ -1,0 +1,13 @@
+[package]
+name="quartz-g317"
+version="0.1.0"
+edition="2021"
+rust-version="1.89"
+[dependencies]
+quartz-g311={path="../g311"}
+quartz-g309={path="../g309"}
+quartz-g314={path="../g314"}
+sha2="=0.10.9"
+libc="=0.2.177"
+[dev-dependencies]
+ed25519-dalek="=2.2.0"
