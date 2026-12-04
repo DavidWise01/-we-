@@ -1,0 +1,12 @@
+[package]
+name="quartz-g340"
+version="0.1.0"
+edition="2021"
+rust-version="1.89"
+[dependencies]
+quartz-g330={path="../g330"}
+quartz-g327={path="../g327"}
+quartz-g337={path="../g337"}
+quartz-g339={path="../g339"}
+sha2="=0.10.9"
+ed25519-dalek="=2.2.0"
