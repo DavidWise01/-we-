@@ -1,0 +1,17 @@
+name: Quartz G334 tenth family process interruption
+on:
+  push:
+    paths:
+      - 'rust/quartz/qa/g334/**'
+      - '.github/workflows/quartz-g334.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.89.0 --profile minimal
+      - run: cargo +1.89.0 test --release --manifest-path rust/quartz/qa/g334/Cargo.toml -- --nocapture
