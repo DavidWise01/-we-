@@ -1,0 +1,13 @@
+[package]
+name="quartz-g353"
+version="0.1.0"
+edition="2021"
+rust-version="1.89"
+[dependencies]
+quartz-g348={path="../g348"}
+quartz-g346={path="../g346"}
+quartz-g350={path="../g350"}
+sha2="=0.10.9"
+libc="=0.2.177"
+[dev-dependencies]
+ed25519-dalek="=2.2.0"
