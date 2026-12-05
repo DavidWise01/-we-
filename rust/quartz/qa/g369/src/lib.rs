@@ -1,0 +1,61 @@
+//! G369 incremental persistent admission, full-byte reconciliation. .dlw
+use quartz_g366::{Trust,message,ROW,LIMIT,BUDGET};
+use quartz_g364::{verify,BODY,RECEIPT};
+use quartz_g368::Index;
+use ed25519_dalek::Signature;
+use sha2::{Digest,Sha256};
+use std::{collections::BTreeSet,fs::{File,OpenOptions},io::{self,Read,Write,Seek,SeekFrom},path::{Path,PathBuf}};
+use std::os::unix::fs::{MetadataExt,OpenOptionsExt};
+type H=[u8;32];
+fn h(b:&[u8])->H{Sha256::digest(b).into()}
+fn bad()->io::Error{io::Error::new(io::ErrorKind::InvalidData,"incremental retention denied")}
+fn scan(f:&mut File)->io::Result<Vec<u8>>{f.seek(SeekFrom::Start(0))?;let mut b=Vec::new();f.take((BUDGET+1)as u64).read_to_end(&mut b)?;if b.len()>BUDGET{return Err(bad())}Ok(b)}
+fn id(f:&File)->io::Result<(u64,u64)>{let m=f.metadata()?;if !m.is_file(){return Err(bad())}Ok((m.dev(),m.ino()))}
+fn attached(p:&Path,f:&File)->io::Result<bool>{let m=std::fs::symlink_metadata(p)?;Ok(m.is_file()&&(m.dev(),m.ino())==id(f)?)}
+pub struct Store<'a>{file:File,path:PathBuf,source:File,source_path:PathBuf,t:&'a Trust,rows:Vec<u8>,seen:BTreeSet<H>,tip:H,poisoned:bool}
+impl<'a> Store<'a>{
+ pub fn open(path:&Path,source:&Path,t:&'a Trust,expected:&[[u8;BODY]],pin:H)->io::Result<Self>{
+ if expected.len()>LIMIT{return Err(bad())}
+ let mut f=OpenOptions::new().read(true).append(true).custom_flags(libc::O_NOFOLLOW|libc::O_NONBLOCK).open(path)?;
+ let s=OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW|libc::O_NONBLOCK).open(source)?;
+ if id(&f)?==id(&s)?{return Err(bad())}s.try_lock_shared().map_err(io::Error::from)?;f.try_lock().map_err(io::Error::from)?;
+ let rows=scan(&mut f)?;let index=Index::restore(t,&rows,expected,pin).ok_or_else(bad)?;
+ if index.count()!=expected.len()||scan(&mut f)?!=rows||!attached(path,&f)?||!attached(source,&s)?{return Err(bad())}
+ let seen=expected.iter().map(|b|b[192..224].try_into().unwrap()).collect();
+ Ok(Self{file:f,path:path.into(),source:s,source_path:source.into(),t,rows,seen,tip:pin,poisoned:false})
+ }
+ pub fn state(&self)->Option<(usize,H)>{if self.poisoned{None}else{Some((self.rows.len()/ROW,self.tip))}}
+ pub fn retain(&mut self,r:&[u8;ROW],b:&[u8;BODY],prior:H)->io::Result<H>{self.retain_inner(r,b,prior,false)}
+ fn retain_inner(&mut self,r:&[u8;ROW],b:&[u8;BODY],prior:H,interrupt:bool)->io::Result<H>{
+ let n=self.rows.len()/ROW;let ch:H=b[192..224].try_into().unwrap();
+ if self.poisoned||n>=LIMIT||prior!=self.tip||r[..8]!=(n as u64).to_be_bytes()||r[8..40]!=self.tip||b[..32]!=self.t.constitution||b[32..64]!=self.t.source_ledger||self.seen.contains(&ch)||!verify(&self.t.observer,&r[40..40+RECEIPT],b)||!Signature::from_slice(&r[40+RECEIPT..]).is_ok_and(|s|self.t.writer.verify_strict(&message(self.t,&r[..40+RECEIPT]),&s).is_ok()){return Err(bad())}
+ self.poisoned=true;
+ if !attached(&self.path,&self.file)?||!attached(&self.source_path,&self.source)?||scan(&mut self.file)?!=self.rows{return Err(bad())}
+ #[cfg(test)] if interrupt{self.file.write_all(&r[..100])?;self.file.sync_all()?;return Err(bad())}
+ let _=interrupt;
+ self.file.write_all(r)?;self.file.sync_all()?;
+ let actual=scan(&mut self.file)?;
+ if actual.len()!=self.rows.len()+ROW||!actual.starts_with(&self.rows)||&actual[self.rows.len()..]!=r||!attached(&self.path,&self.file)?||!attached(&self.source_path,&self.source)?{return Err(bad())}
+ self.rows=actual;self.seen.insert(ch);self.tip=h(r);self.poisoned=false;Ok(self.tip)
+ }
+}
+#[cfg(test)]
+mod tests{
+ use super::*;use ed25519_dalek::{SigningKey,Signer};
+ #[test]fn persistent_incremental(){
+ let o=SigningKey::from_bytes(&[1;32]);let w=SigningKey::from_bytes(&[2;32]);
+ let t=Trust{constitution:[3;32],source_ledger:[4;32],retention_ledger:[5;32],observer:o.verifying_key(),writer:w.verifying_key()};
+ let make=|i:usize,prior:H,challenge:usize|->([u8;ROW],[u8;BODY]){
+ let mut b=[1;BODY];b[..32].copy_from_slice(&t.constitution);b[32..64].copy_from_slice(&t.source_ledger);b[192..200].copy_from_slice(&(challenge as u64+1).to_be_bytes());b[224..232].copy_from_slice(&417u64.to_be_bytes());b[232..240].copy_from_slice(&417u64.to_be_bytes());b[240..248].fill(0);b[248]=0;
+ let mut m=b"QUARTZ/G364/RETENTION-INTERRUPTION\0".to_vec();m.extend(b);let mut r=(i as u64).to_be_bytes().to_vec();r.extend(prior);r.extend(b);r.extend(o.sign(&m).to_bytes());r.extend(w.sign(&message(&t,&r)).to_bytes());(r.try_into().unwrap(),b)
+ };
+ let d=std::env::temp_dir().join(format!("g369-{}",std::process::id()));std::fs::create_dir(&d).unwrap();let p=d.join("ledger");let s=d.join("source");std::fs::write(&p,[]).unwrap();std::fs::write(&s,b"sealed").unwrap();
+ let mut store=Store::open(&p,&s,&t,&[],[0;32]).unwrap();let mut expected=Vec::new();let mut tip=[0;32];
+ for i in 0..128{let(r,b)=make(i,tip,i);tip=store.retain(&r,&b,tip).unwrap();expected.push(b);assert_eq!(store.state(),Some((i+1,tip)));}
+ let(r,b)=make(128,tip,0);assert!(store.retain(&r,&b,tip).is_err());assert_eq!(store.state(),Some((128,tip)));drop(store);
+ let frozen=std::fs::read(&p).unwrap();assert_eq!(frozen.len(),128*ROW);assert_eq!(quartz_g366::replay(&t,&frozen,&expected),Some(tip));
+ assert!(Store::open(&p,&s,&t,&[],[0;32]).is_err());let mut store=Store::open(&p,&s,&t,&expected,tip).unwrap();
+ let(r,b)=make(128,tip,128);assert!(store.retain_inner(&r,&b,tip,true).is_err());assert!(store.state().is_none());assert!(store.retain(&r,&b,tip).is_err());drop(store);
+ let mut fractured=frozen;fractured.extend(&r[..100]);assert_eq!(std::fs::read(&p).unwrap(),fractured);assert!(Store::open(&p,&s,&t,&expected,tip).is_err());assert_eq!(std::fs::read(&s).unwrap(),b"sealed");std::fs::remove_dir_all(d).unwrap();
+ }
+}
