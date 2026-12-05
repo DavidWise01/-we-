@@ -1,0 +1,10 @@
+[package]
+name="quartz-g377"
+version="0.1.0"
+edition="2021"
+rust-version="1.89"
+[dependencies]
+quartz-g375={path="../g375"}
+quartz-g373={path="../g373"}
+sha2="=0.10.9"
+ed25519-dalek="=2.2.0"
