@@ -1,0 +1,12 @@
+[package]
+name="quartz-g403"
+version="0.1.0"
+edition="2021"
+rust-version="1.89"
+[dependencies]
+quartz-g393={path="../g393"}
+quartz-g391={path="../g391"}
+quartz-g400={path="../g400"}
+quartz-g402={path="../g402"}
+sha2="=0.10.9"
+ed25519-dalek="=2.2.0"
