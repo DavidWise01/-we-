@@ -1,0 +1,141 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FOAM-003 · Quantum-Walk Ensemble Statistics</title><style>
+:root{font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:#29243b;background:#faf9f6}
+*{box-sizing:border-box}body{margin:0}main{max-width:1280px;margin:auto;padding:24px}
+h1{font-size:clamp(27px,4vw,47px);line-height:1.08;letter-spacing:-.035em;color:#513873;margin:12px 0}
+h2{font-size:17px;margin:8px 0 13px}p{margin:8px 0 18px}
+a{color:#744caa}small,.dim{color:#797185}.pill{display:inline-block;border:1px solid #dac9eb;border-radius:40px;padding:6px 11px;background:#fff;color:#73539d;font:12px ui-monospace,monospace}
+.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(290px,.9fr);gap:15px;margin-top:16px}
+.panel{background:white;border:1px solid #ebe4ee;border-radius:15px;padding:17px;box-shadow:0 8px 24px #4030500d}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{font-size:12px;font-weight:650;display:block;margin-bottom:4px}
+input{width:100%;border:1px solid #ddd1e9;padding:8px;border-radius:8px;color:#392950;background:#fff}
+input[type="range"]{accent-color:#8760ae;padding:0}
+button{padding:10px 14px;border-radius:10px;border:1px solid #cdb7e2;background:#fff;color:#57377d;font-weight:700;cursor:pointer}
+button.primary{background:#7350a3;color:#fff;border-color:#7350a3}
+button:focus-visible,input:focus-visible{outline:3px solid #b8a0e3}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin:18px 0 10px}
+#status{font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;color:#53665f}
+.canvases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.map{background:#faf7fc;padding:9px;border:1px solid #ece5f2;border-radius:10px}
+.map strong{font-size:12px;display:block;line-height:1.5;margin-bottom:5px}
+.map canvas{display:block;width:100%;image-rendering:pixelated;border-radius:7px;aspect-ratio:1;background:#110d1e}
+#plot{display:block;width:100%;height:230px;border-radius:12px;background:#160f25}
+table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid #eee8f2;padding:9px 6px;text-align:right}
+th:first-child,td:first-child{text-align:left}th{color:#635475;font-size:11px}
+.metric{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.stat{background:#f7f3fa;border-radius:11px;padding:12px}
+.stat b{font-size:21px;display:block;font-variant-numeric:tabular-nums}
+.note{border-left:3px solid #ab94c7;padding-left:12px;color:#645c6a}
+footer{margin-top:16px;font-size:12px;color:#7d7380}
+@media(max-width:880px){.layout{grid-template-columns:1fr}}@media(max-width:480px){main{padding:12px}.panel{padding:11px}.canvases{gap:4px}.map{padding:4px}.map strong{font-size:10px}}
+</style></head><body><main>
+<span class="pill">.dlw · FOAM-003 · seeded ensemble · no actuation</span>
+<h1>Does temporal disorder change the wave—across seeds?</h1>
+<p class="dim">Independent deterministic disorder seeds, three-state unitary evolution, and descriptive uncertainty statistics. <strong>Not a measurement of Planck foam.</strong></p>
+<div class="layout">
+<section class="panel">
+ <h2>Representative probability densities</h2>
+ <div class="canvases"><div class="map"><strong>Static τ = 0</strong><canvas width="48" height="48" id="density0"></canvas></div>
+  <div class="map"><strong>Dynamic τ = 4</strong><canvas width="48" height="48" id="density4"></canvas></div>
+  <div class="map"><strong>Dynamic τ = 12</strong><canvas width="48" height="48" id="density12"></canvas></div></div>
+ <p class="dim" style="font-size:12px">All maps use the same intensity scale and first ensemble seed. Static is the frozen-bond control; each image shows the dynamic-state density under its specified temporal interval.</p>
+ <h2>Mean static–dynamic fidelity by temporal interval</h2>
+ <canvas id="plot" width="760" height="230" aria-label="Ensemble mean and sample standard deviation of quantum-state fidelity versus temporal interval"></canvas>
+ <p class="dim" style="font-size:12px">Dots: ensemble means. Whiskers: ± one sample standard deviation across deterministic seeds, clipped at the physical interval [0,1]. These are descriptive statistics, not confidence intervals or experimental error bars.</p>
+ <h2>Summary of all ensemble samples</h2><div style="overflow-x:auto"><table><thead><tr><th>τ (steps)</th><th>Mean fidelity</th><th>Sample SD</th><th>Mean spread</th><th>Edge probability</th></tr></thead><tbody id="summary"></tbody></table></div>
+</section>
+<aside class="panel">
+ <h2>Ensemble controls</h2>
+ <div class="controls">
+ <div><label for="seeds">Independent seeds (2–24)</label><input id="seeds" type="number" min="2" max="24" step="1" value="8"></div>
+ <div><label for="steps">Steps per seed (1–120)</label><input id="steps" type="number" min="1" max="120" step="1" value="60"></div>
+ <div><label for="startSeed">First integer seed</label><input id="startSeed" type="number" min="0" max="2147483647" value="731"></div>
+ <div><label for="strength">Bond disorder</label><input id="strength" type="number" min="0" max="1.2" step=".05" value=".65"></div>
+ <div><label for="spatial">Spatial correlation</label><input id="spatial" type="number" min="0" max="1" step=".05" value=".4"></div>
+ </div>
+ <div class="actions"><button class="primary" id="run">Run ensemble</button><button id="tests">Test invariants</button><button id="export">Export JSON</button></div>
+ <div id="status" role="status">Ready.</div>
+ <div class="metric"><div class="stat"><small>Total realizations</small><b id="runs">0</b></div><div class="stat"><small>Worst norm error</small><b id="norm">—</b></div></div>
+ <p class="note"><strong>Reading the results:</strong> A fidelity shift across random seeds establishes a property of this numerical model, not a signal of microscopic quantum spacetime. The generator represents prescribed classical hopping changes; it does not quantize geometry.</p>
+ <p class="note">Large edge probabilities warn that finite lattice boundaries may affect propagation. The wave cannot leave this 48 × 48 grid and may reflect, so no infinite-volume claim is justified.</p>
+</aside></div>
+<footer>Method: FOAM-002 unchanged, with four disjoint layers of exact two-site unitary updates per time step. FOAM-003 adds deterministic seed ensembles, sample variance, boundary-shell probability, and evidence export. <a href="../foam002/">FOAM-002 control</a>.</footer>
+</main>
+<script src="../foam002/temporal-foam.js"></script><script src="./ensemble-engine.js"></script><script>
+'use strict';
+const $=id=>document.getElementById(id);
+let last=null;
+function parameters(){
+ return {seeds:Number($('seeds').value),steps:Number($('steps').value),
+ startSeed:Number($('startSeed').value),strength:Number($('strength').value),spatial:Number($('spatial').value)};
+}
+function densityPanels(p){
+ const datas=[];
+ for(const tau of [0,4,12]){
+  const sim=new FoamLab.TemporalExperiment({strength:p.strength,seed:p.startSeed,spatial:p.spatial,temporal:tau});
+  sim.step(p.steps);datas.push(sim.density('dynamic'));
+ }
+ let maximum=0;for(const d of datas)for(const q of d)maximum=Math.max(maximum,q);
+ [0,4,12].forEach((tau,j)=>{
+  const ctx=$('density'+tau).getContext('2d'),buf=ctx.createImageData(48,48);
+  for(let k=0;k<datas[j].length;k++){
+   const t=Math.sqrt(datas[j][k]/(maximum||1)),i=k*4;
+   buf.data[i]=Math.round(14+216*t);buf.data[i+1]=Math.round(14+175*t);
+   buf.data[i+2]=Math.round(35+207*t);buf.data[i+3]=255;
+  }ctx.putImageData(buf,0,0);
+ });
+}
+function drawPlot(rows){
+ const c=$('plot'),g=c.getContext('2d'),w=c.width,h=c.height;
+ g.fillStyle='#160f25';g.fillRect(0,0,w,h);
+ const left=50,right=w-28,top=22,bottom=h-31;
+ g.strokeStyle='#4f445e';g.lineWidth=1;
+ for(let i=0;i<=4;i++){const y=bottom-(bottom-top)*i/4;g.beginPath();g.moveTo(left,y);g.lineTo(right,y);g.stroke();
+  g.fillStyle='#ddd0e9';g.font='12px monospace';g.fillText((i/4).toFixed(2),5,y+4)}
+ const maxTau=Math.max(...rows.map(r=>r.tau),1);
+ const X=t=>left+(right-left)*t/maxTau,Y=v=>bottom-(bottom-top)*Math.max(0,Math.min(1,v));
+ g.strokeStyle='#ae94ee';g.lineWidth=2;g.beginPath();
+ rows.forEach((r,i)=>{const x=X(r.tau),y=Y(r.summary.fidelity.mean);if(i===0)g.moveTo(x,y);else g.lineTo(x,y)});g.stroke();
+ rows.forEach(r=>{
+  const mean=r.summary.fidelity.mean,sd=r.summary.fidelity.sd,x=X(r.tau),y=Y(mean),y1=Y(mean-sd),y2=Y(mean+sd);
+  g.strokeStyle='#f2b580';g.beginPath();g.moveTo(x,y1);g.lineTo(x,y2);
+  g.moveTo(x-5,y1);g.lineTo(x+5,y1);g.moveTo(x-5,y2);g.lineTo(x+5,y2);g.stroke();
+  g.fillStyle='#d4adff';g.beginPath();g.arc(x,y,4,0,Math.PI*2);g.fill();
+  g.fillStyle='#ede2fa';g.font='12px monospace';g.fillText('τ='+r.tau,Math.min(x-10,w-65),h-8);
+ });
+}
+function display(data){
+ last=data;
+ $('runs').textContent=data.parameters.seeds*data.rows.length;
+ let worst=0;
+ for(const r of data.rows)for(const t of r.trials)worst=Math.max(worst,t.normResidual);
+ $('norm').textContent=worst.toExponential(2);
+ $('summary').textContent='';
+ data.rows.forEach(r=>{
+  const tr=document.createElement('tr'),f=n=>Number(n).toFixed(5);
+  for(const value of [String(r.tau),f(r.summary.fidelity.mean),f(r.summary.fidelity.sd),
+   f(r.summary.dynamicSpread.mean),f(r.summary.boundaryDynamic.mean)]){
+   const td=document.createElement('td');td.textContent=value;tr.appendChild(td);
+  }$('summary').appendChild(tr);
+ });
+ drawPlot(data.rows);densityPanels(data.parameters);
+ $('status').textContent='PASS · '+(data.rows.length*data.parameters.seeds)+' deterministic realizations\\nNo external experiment or physical length scale asserted.';
+}
+$('run').onclick=()=>{
+ $('run').disabled=true;$('status').textContent='Calculating deterministic ensemble…';
+ setTimeout(()=>{try{display(FoamEnsemble.ensemble(parameters()))}catch(e){$('status').textContent='ERROR: '+String(e)}finally{$('run').disabled=false}},0);
+};
+$('tests').onclick=()=>{
+ $('tests').disabled=true;$('status').textContent='Executing deterministic invariant tests…';
+ setTimeout(()=>{try{const r=FoamEnsemble.tests();$('status').textContent=Object.values(r.checks).filter(Boolean).length+'/'+Object.keys(r.checks).length+' '+(r.pass?'PASS':'FAIL')+'\\n'+Object.entries(r.checks).map(([k,v])=>k+': '+v).join('\\n')}
+ catch(e){$('status').textContent='ERROR: '+String(e)}finally{$('tests').disabled=false}},0);
+};
+$('export').onclick=()=>{
+ if(!last){$('status').textContent='Run the ensemble before exporting.';return}
+ const blob=new Blob([JSON.stringify(last,null,2)],{type:'application/json'});
+ const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='foam003-ensemble-results.json';a.click();URL.revokeObjectURL(u);
+};
+$('run').click();
+</script></body></html>
