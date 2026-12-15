@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>FOAM-001 · Quantum Wave on a Fluctuating Lattice</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#221d31;background:#faf9f5}*{box-sizing:border-box}
+body{margin:0}main{max-width:1330px;margin:auto;padding:24px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;flex-wrap:wrap}
+h1{font-size:clamp(26px,3.8vw,48px);letter-spacing:-.04em;color:#45305b;margin:0}
+h2{font-size:1rem;margin:0 0 10px}p{line-height:1.55}small,.muted{color:#777185}
+.tag{font-family:ui-monospace,monospace;border:1px solid #d9cae8;border-radius:99px;padding:6px 10px;background:#fff;color:#7955a4;font-size:12px}
+.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(285px,.85fr);gap:15px;margin-top:18px}
+.panel{background:#fff;border:1px solid #e8e2ec;border-radius:16px;padding:17px;box-shadow:0 10px 32px #48345b0a}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.frame{border:1px solid #eae4ee;border-radius:12px;padding:10px;background:#fdfcff}
+.label{font-weight:700;font-size:13px;margin-bottom:7px}.label span{font-weight:400;color:#777185}
+canvas.heat{display:block;width:100%;aspect-ratio:1;background:#100c1f;border-radius:7px;image-rendering:pixelated}
+#graph{display:block;width:100%;height:116px;background:#171226;border-radius:9px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{border:1px solid #d9cde7;border-radius:9px;padding:10px 14px;background:#fff;color:#4d3272;font-weight:700;cursor:pointer}
+button.primary{background:#684596;color:white;border-color:#684596}button:focus-visible,input:focus-visible{outline:3px solid #c3a9ea}
+.range{margin:13px 0}label{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:7px}
+input[type=range]{width:100%;accent-color:#8056b1}
+input[type=number]{width:110px;padding:8px;border:1px solid #ddd0e7;border-radius:8px}
+.measure{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{border-radius:10px;background:#f7f4fa;padding:12px}.metric .name{font-size:11px;color:#756c7e}.metric .value{font-size:20px;font-variant-numeric:tabular-nums;font-weight:750}
+#test{white-space:pre-wrap;color:#42594e;font:12px/1.5 ui-monospace,monospace;margin-top:12px}
+.equation{font:12px/1.7 ui-monospace,monospace;background:#f8f6fb;padding:12px;border-radius:10px;overflow-wrap:anywhere}
+.note{border-left:3px solid #a68abb;padding-left:12px}
+footer{margin-top:20px;color:#756b7a;font-size:13px}
+@media(max-width:870px){.layout{grid-template-columns:1fr}}@media(max-width:470px){main{padding:13px}.panel{padding:12px}.views{gap:7px}.frame{padding:6px}.metric .value{font-size:16px}}
+</style></head><body><main>
+<header><div><span class="tag">.dlw · FOAM-001 · observation only</span>
+<h1>Wave / Foam</h1><p class="muted">A unitary two-dimensional quantum walk on uniform vs randomly perturbed bonds.</p></div>
+<span class="tag">48 × 48 sites · no accelerator needed</span></header>
+<div class="layout">
+<section class="panel">
+ <div class="views">
+  <div class="frame"><div class="label">Uniform lattice <span>· control</span></div><canvas class="heat" id="baseline" width="48" height="48" aria-label="Probability density of uniform lattice wavepacket"></canvas></div>
+  <div class="frame"><div class="label">Perturbed lattice <span>· hypothesis</span></div><canvas class="heat" id="foam" width="48" height="48" aria-label="Probability density of wavepacket evolving under static bond disorder"></canvas></div>
+ </div>
+ <div class="controls"><button class="primary" id="toggle">▶ Run</button><button id="single">+ 1 step</button><button id="burst">+ 50 steps</button><button id="reset">↺ Reset</button><button id="download">Export JSON</button></div>
+ <p class="muted" style="font-size:12px">Same initial normalized wavefunction, same time steps. Shared color scale between views. Open edges; wavepacket can reflect from the lattice boundary.</p>
+ <h2>Overlap fidelity |⟨ψ₀|ψᶠ⟩|²</h2><canvas id="graph" height="116" width="640"></canvas>
+ <div class="equation">Local bond update: U(θ) = cos(θ) I − i sin(θ) σₓ<br>θ = Δt × hopping; hopping = 1 + disorder × seeded noise<br>Every bond gate is unitary ⇒ probability is conserved.</div>
+</section>
+<aside class="panel">
+ <h2>Experimental controls</h2>
+ <div class="range"><label for="strength">Bond disorder <output id="strengthV">0.45</output></label><input id="strength" type="range" min="0" max="1.2" step=".05" value=".45"/></div>
+ <div class="range"><label for="coherence">Spatial correlation <output id="coherenceV">0.45</output></label><input id="coherence" type="range" min="0" max="1" step=".05" value=".45"/></div>
+ <div class="range"><label for="seed">Random seed</label><input type="number" id="seed" value="2026" min="0" max="2147483647" step="1"/></div>
+ <div class="measure">
+  <div class="metric"><div class="name">Steps</div><div class="value" id="steps">0</div></div>
+  <div class="metric"><div class="name">Fidelity</div><div class="value" id="fidelity">1.0000</div></div>
+  <div class="metric"><div class="name">Norm · uniform</div><div class="value" id="normA">1.000000</div></div>
+  <div class="metric"><div class="name">Norm · foam</div><div class="value" id="normB">1.000000</div></div>
+  <div class="metric"><div class="name">Right-half probability · uniform</div><div class="value" id="transA">0.0000</div></div>
+  <div class="metric"><div class="name">Right-half probability · foam</div><div class="value" id="transB">0.0000</div></div>
+ </div>
+ <div class="controls"><button id="tests">Run invariant tests</button></div><div id="test" role="status">Not yet tested in this browser.</div>
+ <p class="note" style="font-size:13px"><strong>Interpretation:</strong> This is a seeded <em>static hopping-disorder</em> quantum-walk toy model. It is not a Planck-scale simulation, a metric solution to general relativity, or evidence that spacetime is foamy. No physical meter-to-grid conversion is asserted.</p>
+</aside></div>
+<footer>Method: four sequential layers of disjoint nearest-neighbor two-site unitary gates. Ordering introduces lattice anisotropy; finite boundaries cause reflection. All parameters are dimensionless. Based on generic quantum-walk and lattice Hamiltonian methods.</footer>
+</main>
+<script src="./foam-engine.js"></script><script>
+'use strict';
+const $=id=>document.getElementById(id);
+let running=false,sim,history=[];
+function newSimulation(){
+ running=false;$('toggle').textContent='▶ Run';
+ sim=new FoamLab.Experiment({strength:Number($('strength').value),seed:Number($('seed').value),coherence:Number($('coherence').value)});
+ history=[{step:0,value:1}];draw();
+}
+function paint(id,density,max,variant){
+ const cv=$(id),ctx=cv.getContext('2d'),frame=ctx.createImageData(FoamLab.W,FoamLab.H);
+ for(let i=0;i<density.length;i++){
+  const t=Math.max(0,Math.min(1,Math.sqrt(density[i]/(max||1))));
+  const p=i*4;
+  if(variant==='base'){frame.data[p]=Math.round(8+50*t);frame.data[p+1]=Math.round(13+216*t);frame.data[p+2]=Math.round(32+183*t)}
+  else{frame.data[p]=Math.round(17+222*t);frame.data[p+1]=Math.round(8+127*t);frame.data[p+2]=Math.round(34+211*t)}
+  frame.data[p+3]=255;
+ }
+ ctx.putImageData(frame,0,0);
+}
+function plot(){
+ const cv=$('graph'),ctx=cv.getContext('2d'),w=cv.width,h=cv.height;
+ ctx.fillStyle='#171226';ctx.fillRect(0,0,w,h);
+ ctx.strokeStyle='#4e465d';ctx.lineWidth=1;
+ for(let k=0;k<5;k++){const y=8+k*(h-16)/4;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+ const maxStep=Math.max(50,sim.steps);
+ ctx.strokeStyle='#a9ecd8';ctx.lineWidth=2;ctx.beginPath();
+ for(let i=0;i<history.length;i++){
+  const pt=history[i],x=pt.step/maxStep*w,y=8+(1-pt.value)*(h-16);
+  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+ }ctx.stroke();
+ ctx.fillStyle='#e7daf6';ctx.font='12px monospace';ctx.fillText('1.0',5,18);ctx.fillText('0.0',5,h-4);
+}
+function draw(){
+ const da=sim.density('baseline'),db=sim.density('foam');
+ let max=0;for(let i=0;i<da.length;i++)max=Math.max(max,da[i],db[i]);
+ paint('baseline',da,max,'base');paint('foam',db,max,'foam');
+ const s=sim.stats();
+ $('steps').textContent=s.steps;$('fidelity').textContent=s.fidelity.toFixed(4);
+ $('normA').textContent=s.normBaseline.toFixed(6);$('normB').textContent=s.normFoam.toFixed(6);
+ $('transA').textContent=s.baseline.transmission.toFixed(4);$('transB').textContent=s.foam.transmission.toFixed(4);
+ $('strengthV').textContent=sim.strength.toFixed(2);$('coherenceV').textContent=sim.coherence.toFixed(2);
+ plot();
+}
+function step(n=1){
+ const result=sim.step(n);
+ history.push({step:result.steps,value:result.fidelity});
+ if(history.length>1000)history=history.filter((_,i)=>i%2===0);
+ draw();
+}
+$('toggle').onclick=()=>{running=!running;$('toggle').textContent=running?'Ⅱ Pause':'▶ Run'};
+$('single').onclick=()=>{running=false;$('toggle').textContent='▶ Run';step(1)};
+$('burst').onclick=()=>{running=false;$('toggle').textContent='▶ Run';step(50)};
+$('reset').onclick=newSimulation;
+for(const id of ['strength','coherence','seed'])$(id).addEventListener('change',newSimulation);
+$('tests').onclick=()=>{const r=FoamLab.test();
+ $('test').textContent=Object.values(r.tests).filter(Boolean).length+'/'+Object.keys(r.tests).length+' PASS\\n'+Object.entries(r.tests).map(([k,v])=>(v?'✓ ':'✕ ')+k).join('\\n')+(r.pass?'\\nAll invariants passed.':'\\nVerification failure: inspect results.');
+};
+$('download').onclick=()=>{
+ const data={model:'FOAM-001 unitary tight-binding quantum walk',parameters:{strength:sim.strength,seed:sim.seed,coherence:sim.coherence,dt:FoamLab.DT,width:FoamLab.W,height:FoamLab.H},current:sim.stats(),history,invariantTests:FoamLab.test(),limitations:['static synthetic bond disorder','not quantum gravity','dimensionless lattice','no experimental truth claim']};
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='foam001-evidence.json';a.click();URL.revokeObjectURL(u);
+};
+function animate(){if(running)step(2);requestAnimationFrame(animate)}
+newSimulation();requestAnimationFrame(animate);
+</script></body></html>
