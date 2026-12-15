@@ -1,0 +1,124 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-004 · Finite-Size Scaling and Boundaries</title><style>
+:root{font:14px/1.55 system-ui;color:#292238;background:#faf8f5}*{box-sizing:border-box}body{margin:0}main{max-width:1320px;margin:auto;padding:22px}
+h1{font-size:clamp(29px,4vw,48px);letter-spacing:-.04em;color:#573d76;margin:10px 0}h2{font-size:16px;margin:0 0 12px}
+.tag{display:inline-block;font:12px ui-monospace,monospace;padding:6px 10px;border:1px solid #ddcee9;border-radius:30px;color:#7655a7;background:white}
+.muted,small{color:#81788a}.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(285px,.85fr);gap:16px;margin-top:15px}
+.panel{border:1px solid #ebe3ed;border-radius:15px;padding:17px;background:white;box-shadow:0 8px 28px #513b620d}
+.samples{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.sample{background:#faf7fc;border:1px solid #eee8f1;border-radius:10px;padding:8px}
+.sample canvas{width:100%;aspect-ratio:1;image-rendering:pixelated;display:block;background:#171020;border-radius:7px}.sample strong{display:block;font-size:12px;margin-bottom:5px}
+#chart{display:block;width:100%;height:260px;background:#181121;border-radius:10px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{font-size:12px;display:block;font-weight:650;margin-bottom:5px}
+input{width:100%;padding:8px;border:1px solid #ddd1e8;border-radius:8px;color:#3b2b4f}
+button{padding:10px 13px;border-radius:9px;border:1px solid #d5c1e6;background:white;color:#64428c;font-weight:700;cursor:pointer}
+button.primary{background:#7652a3;color:white;border-color:#7652a3}button:focus-visible,input:focus-visible{outline:3px solid #bda1dd}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:12px}
+th,td{border-bottom:1px solid #ede4ef;padding:9px 6px;text-align:right}th:first-child,td:first-child{text-align:left}
+th{color:#70647b;font-size:11px}.tablewrap{overflow-x:auto}
+.metric{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:13px 0}
+.stat{background:#f8f4fa;padding:12px;border-radius:10px}.stat b{display:block;font-size:21px}
+.note{border-left:3px solid #ad92cc;padding-left:10px;color:#695e71}
+#status{font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;color:#4a6255}
+footer{font-size:12px;color:#776b80;margin:20px 0}
+@media(max-width:850px){.layout{grid-template-columns:1fr}}@media(max-width:520px){main{padding:11px}.panel{padding:11px}.samples{gap:4px}.sample{padding:4px}.sample strong{font-size:10px}}
+</style></head><body><main><span class="tag">.dlw · FOAM-004 · observation only</span>
+<h1>Does the foam effect survive a larger universe?</h1>
+<p class="muted">A controlled size-scaling test for the same 2D unitary quantum walk. Compare 32², 48², 64², and 80² sites with centrally aligned initial packets and fixed local seeded disorder.</p>
+<div class="layout"><section class="panel">
+<h2>Dynamic probability density at each lattice size</h2><div class="samples">
+<div class="sample"><strong>32 × 32</strong><canvas id="map32" width="32" height="32"></canvas></div>
+<div class="sample"><strong>48 × 48</strong><canvas id="map48" width="48" height="48"></canvas></div>
+<div class="sample"><strong>64 × 64</strong><canvas id="map64" width="64" height="64"></canvas></div>
+<div class="sample"><strong>80 × 80</strong><canvas id="map80" width="80" height="80"></canvas></div>
+</div>
+<p class="muted" style="font-size:12px">Same color scale for all four; the packet is normalized separately within each finite box. The 32-site packet has a larger initial truncation near the left boundary.</p>
+<h2>Boundary probability and state fidelity by size</h2>
+<canvas id="chart" width="790" height="260"></canvas>
+<p class="muted" style="font-size:12px">Teal = mean probability within 3 grid sites of the edge; lavender = mean static–dynamic fidelity. Thin whiskers show ± one sample standard deviation, not confidence intervals.</p>
+<div class="tablewrap"><table><thead><tr><th>Grid</th><th>Mean edge %</th><th>Mean fidelity %</th><th>Fidelity SD (pp)</th><th>Spread</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section><aside class="panel"><h2>Controlled experiment</h2><div class="controls">
+<div><label for="seeds">Seeds (2–12)</label><input type="number" id="seeds" value="4" min="2" max="12"></div>
+<div><label for="steps">Steps (1–100)</label><input type="number" id="steps" value="50" min="1" max="100"></div>
+<div><label for="startSeed">First seed</label><input type="number" id="startSeed" value="731" min="0"></div>
+<div><label for="tau">Temporal interval</label><input type="number" id="tau" value="12" min="0" max="100"></div>
+<div><label for="strength">Disorder strength</label><input type="number" id="strength" value=".65" step=".05" min="0" max="1.2"></div>
+<div><label for="spatial">Spatial correlation</label><input type="number" id="spatial" value=".4" step=".05" min="0" max="1"></div></div>
+<div class="actions"><button class="primary" id="run">Run four sizes</button><button id="audit">Test invariants</button><button id="export">Export JSON</button></div>
+<div id="status" role="status">Ready.</div>
+<div class="metric"><div class="stat"><small>Ensemble realizations</small><b id="count">0</b></div><div class="stat"><small>Worst norm residual</small><b id="norm">—</b></div></div>
+<p class="note"><strong>Interpretation:</strong> Shrinking boundary probability as grid size increases supports a finite-size-effect interpretation. It does not alone prove convergence of bulk observables; initial-state truncation, lattice gate order, and the finite time horizon must also be controlled.</p>
+<p class="note">No relation between grid spacing and meters or Planck lengths is asserted. Fluctuations are classical prescribed hopping coefficients, not quantized geometry.</p></aside></div>
+<footer>FOAM-004 retains the FOAM-002 four-layer unitary hopping update in an independently parameterized lattice engine. Same relative disorder patterns across sizes; open, reflective boundaries. <a href="../foam003/">FOAM-003 ensemble</a>.</footer>
+</main><script src="./finite-size.js"></script><script>
+'use strict';
+const $=id=>document.getElementById(id);let last=null;
+function params(){return {seeds:Number($('seeds').value),steps:Number($('steps').value),startSeed:Number($('startSeed').value),
+ tau:Number($('tau').value),strength:Number($('strength').value),spatial:Number($('spatial').value)}}
+function renderMaps(p){
+ const items=[32,48,64,80].map(L=>FoamFiniteSize.one({L,seed:p.startSeed,steps:p.steps,tau:p.tau,strength:p.strength,spatial:p.spatial}));
+ let max=0;for(const x of items)for(const z of x.density)max=Math.max(max,z);
+ items.forEach(t=>{
+  const ctx=$('map'+t.L).getContext('2d'),im=ctx.createImageData(t.L,t.L);
+  for(let i=0;i<t.density.length;i++){const z=Math.sqrt(t.density[i]/(max||1)),j=4*i;
+   im.data[j]=Math.round(17+195*z);im.data[j+1]=Math.round(10+205*z);
+   im.data[j+2]=Math.round(34+189*z);im.data[j+3]=255;
+  }ctx.putImageData(im,0,0);
+ });
+}
+function renderChart(rows){
+ const c=$('chart'),g=c.getContext('2d'),w=c.width,h=c.height;
+ g.fillStyle='#181121';g.fillRect(0,0,w,h);
+ const left=52,right=w-30,top=24,bottom=h-34;
+ const ymax=Math.max(.5,Math.max(...rows.map(r=>r.edge.mean+r.edge.sd),...rows.map(r=>r.fidelity.mean+r.fidelity.sd))*1.15);
+ const scale=x=>bottom-(bottom-top)*Math.max(0,Math.min(1,x/ymax));
+ for(let i=0;i<=4;i++){const y=top+(bottom-top)*i/4;
+  g.strokeStyle='#53465f';g.beginPath();g.moveTo(left,y);g.lineTo(right,y);g.stroke();
+  g.fillStyle='#e6d9f0';g.font='12px monospace';g.fillText((ymax*(1-i/4)).toFixed(2),5,y+4);
+ }
+ const X=i=>left+((right-left)/(rows.length-1))*i;
+ for(const [key,color] of [['edge','#9de4d5'],['fidelity','#d7a4ff']]){
+  g.strokeStyle=color;g.lineWidth=2;g.beginPath();
+  rows.forEach((r,i)=>{const x=X(i),y=scale(r[key].mean);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+  rows.forEach((r,i)=>{
+   const x=X(i),y=scale(r[key].mean),hi=scale(r[key].mean+r[key].sd),lo=scale(r[key].mean-r[key].sd);
+   g.strokeStyle=color;g.beginPath();g.moveTo(x,hi);g.lineTo(x,lo);
+   g.moveTo(x-4,hi);g.lineTo(x+4,hi);g.moveTo(x-4,lo);g.lineTo(x+4,lo);g.stroke();
+   g.fillStyle=color;g.beginPath();g.arc(x,y,4,0,Math.PI*2);g.fill();
+  });
+ }
+ rows.forEach((r,i)=>{g.fillStyle='#e5d9f0';g.font='12px monospace';g.fillText(String(r.L),X(i)-9,h-9)});
+ g.fillStyle='#9de4d5';g.fillText('EDGE',w-165,17);g.fillStyle='#d7a4ff';g.fillText('FIDELITY',w-100,17);
+}
+function display(result){
+ last=result;const p=result.params;$('rows').textContent='';
+ let worst=0;
+ result.rows.forEach(r=>{
+  worst=Math.max(worst,r.normError);
+  const tr=document.createElement('tr'),fmt=x=>Number(x).toFixed(3);
+  for(const v of [r.L+'²',fmt(r.edge.mean*100),fmt(r.fidelity.mean*100),fmt(r.fidelity.sd*100),fmt(r.spread.mean)]){
+   const td=document.createElement('td');td.textContent=v;tr.appendChild(td);
+  }$('rows').appendChild(tr);
+ });
+ $('count').textContent=p.seeds*result.rows.length;$('norm').textContent=worst.toExponential(2);
+ renderMaps(p);renderChart(result.rows);
+ $('status').textContent='COMPLETE · '+(p.seeds*result.rows.length)+' deterministic realizations\\nNo physical spacetime interpretation authorized.';
+}
+$('run').onclick=()=>{
+ $('run').disabled=true;$('status').textContent='Computing unitary ensemble…';
+ setTimeout(()=>{try{display(FoamFiniteSize.ensemble(params()))}catch(e){$('status').textContent='ERROR: '+String(e)}
+ finally{$('run').disabled=false}},0);
+};
+$('audit').onclick=()=>{
+ $('audit').disabled=true;$('status').textContent='Verifying numerical invariants…';
+ setTimeout(()=>{try{const a=FoamFiniteSize.test();$('status').textContent=
+ Object.values(a.checks).filter(Boolean).length+'/'+Object.keys(a.checks).length+' '+(a.pass?'PASS':'FAIL')+'\\n'+
+ Object.entries(a.checks).map(([k,v])=>k+': '+v).join('\\n')}
+ catch(e){$('status').textContent='ERROR: '+String(e)}finally{$('audit').disabled=false}},0);
+};
+$('export').onclick=()=>{
+ if(!last){$('status').textContent='Run the experiment first.';return}
+ const url=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='foam004-size-scaling.json';a.click();URL.revokeObjectURL(url);
+};
+$('run').click();
+</script></body></html>
