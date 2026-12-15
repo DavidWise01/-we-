@@ -1,0 +1,142 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FOAM-009 · Quantum Circuit Influence Cones</title>
+<style>
+:root{font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:#2a2239;background:#faf8f5}
+*{box-sizing:border-box}body{margin:0}main{max-width:1350px;margin:auto;padding:23px}
+h1{font-size:clamp(29px,4vw,49px);line-height:1.1;letter-spacing:-.035em;color:#5a3b7b;margin:12px 0}
+h2{font-size:16px;margin:5px 0 13px}.muted,small{color:#82788a}
+.tag{display:inline-block;border:1px solid #d9c8e8;color:#72509c;background:white;border-radius:30px;font:12px monospace;padding:7px 11px}
+.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(290px,.86fr);gap:15px;margin-top:17px}
+.panel{background:white;border:1px solid #e9e1ee;border-radius:16px;padding:16px;box-shadow:0 9px 29px #45305209}
+.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.view{padding:8px;background:#faf7fc;border-radius:11px;border:1px solid #eee6f1}
+.view strong{display:block;font-size:12px;margin-bottom:6px}
+.view canvas{display:block;width:100%;aspect-ratio:1;background:#130e20;border-radius:8px;image-rendering:pixelated}
+#graph{width:100%;height:178px;display:block;background:#181125;border-radius:10px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:12px}
+td,th{padding:8px 5px;border-bottom:1px solid #efe6f1;text-align:right}td:first-child,th:first-child{text-align:left}
+th{font-size:11px;color:#6b6176}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+label{display:block;font-weight:650;font-size:12px;margin-bottom:5px}
+input{width:100%;border:1px solid #dccfe6;padding:8px;border-radius:8px;color:#352944}
+button{padding:10px 12px;border-radius:9px;border:1px solid #cebbe2;background:white;color:#67418d;font-weight:700;cursor:pointer}
+button.primary{background:#7350a2;color:#fff;border-color:#7350a2}
+button:focus-visible,input:focus-visible{outline:3px solid #b8a0df}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.metric{background:#f7f4fa;padding:11px;border-radius:10px}.metric b{font-size:20px;display:block;font-variant-numeric:tabular-nums}
+.note{padding-left:11px;border-left:3px solid #ac90cb;margin-top:13px;color:#6b5d75}
+#status{color:#496858;white-space:pre-wrap;font:12px/1.55 ui-monospace,monospace}
+footer{font-size:12px;color:#84798c;margin:18px 0}
+@media(max-width:880px){.layout{grid-template-columns:1fr}}@media(max-width:480px){main{padding:10px}.panel{padding:11px}.view{padding:4px}.view strong{font-size:10px}.metric b{font-size:16px}}
+</style></head><body><main>
+<span class="tag">.dlw · FOAM-009 · exact circuit cones · observation only</span>
+<h1>Can a quantum wave outrun its network?</h1>
+<p class="muted">Start a quantum wavefunction at one site. Apply four disjoint unitary matching layers per step. Compute every site that the gate sequence <em>could</em> influence. Compare that discrete reachability cone with Euclidean grid distance.</p>
+<div class="layout"><section class="panel">
+<h2>Wave probability inside exact influence cones</h2>
+<div class="views">
+ <div class="view"><strong>Fixed neighbors</strong><canvas id="fixed" width="48" height="48"></canvas></div>
+ <div class="view"><strong>Local rewiring</strong><canvas id="local" width="48" height="48"></canvas></div>
+ <div class="view"><strong>Nonlocal shortcuts</strong><canvas id="shortcut" width="48" height="48"></canvas></div>
+</div>
+<p class="muted" style="font-size:12px">Shared brightness scale. Teal pixels indicate sites reachable by the gate sequence; bright colored pixels show probability. An exact zero outside the cone is expected by the circuit structure.</p>
+<h2>Probability beyond the chosen coordinate radius</h2><canvas id="graph" width="790" height="178" aria-label="Far probability by fixed, local and shortcut network"></canvas>
+<p class="muted" style="font-size:12px">Coordinate radius is measured in lattice-site units from the initially occupied node. A nonlocal shortcut changes the graph's allowed interactions; the coordinate distance is not a relativistic light cone.</p>
+<h2>Measured reachability and probability</h2>
+<div style="overflow-x:auto"><table>
+<thead><tr><th>Network</th><th>Reachable nodes</th><th>Maximum reach radius</th><th>Far mass %</th><th>Outside-cone mass</th><th>Norm</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<div class="actions">
+<button class="primary" id="play">▶ Run</button><button id="step">+1 step</button><button id="burst">+8 steps</button><button id="reset">↺ Reset</button><button id="audit">Run 17 checks</button><button id="export">Export JSON</button>
+</div><div id="status" role="status">Ready.</div>
+</section><aside class="panel">
+<h2>Connectivity controls</h2>
+<div class="controls">
+<div><label for="rate">Rewiring probability</label><input id="rate" type="number" min="0" max="1" step=".05" value=".55"></div>
+<div><label for="interval">Epoch interval (steps)</label><input id="interval" type="number" min="1" max="100" step="1" value="8"></div>
+<div><label for="seed">Integer seed</label><input id="seed" type="number" min="0" value="731"></div>
+<div><label for="cutoff">Far-radius threshold</label><input id="cutoff" type="number" min="0" max="60" step="1" value="8"></div>
+</div>
+<div class="metrics">
+<div class="metric"><small>Evolution steps</small><b id="steps">0</b></div>
+<div class="metric"><small>Gates per step</small><b>4,512</b></div>
+<div class="metric"><small>Fixed norm</small><b id="normF">1.000000</b></div>
+<div class="metric"><small>Local norm</small><b id="normL">1.000000</b></div>
+<div class="metric"><small>Shortcut norm</small><b id="normS">1.000000</b></div>
+<div class="metric"><small>Maximum outside-cone mass</small><b id="outside">0</b></div>
+</div>
+<p class="note"><strong>Exact circuit causality:</strong> The algorithm propagates an influence mask through the same ordered gates as the quantum state. An unconnected site cannot be affected in that sequence. This statement holds for the defined numerical circuit.</p>
+<p class="note"><strong>Physical limitation:</strong> Instantaneous long-distance pair gates are assumed by the model. Therefore, a large spatially distant response cannot establish faster-than-light signaling, violate relativity, or prove microscopic spacetime topology.</p>
+</aside></div>
+<footer>FOAM-009 follows <a href="../foam008/">FOAM-008</a>. It uses a sharply localized initial state rather than a Gaussian packet, which makes exact gate reachability testable. No physical meter, second, Planck, or speed-of-light calibration is claimed.</footer>
+</main>
+<script src="./causal-cones.js"></script><script>
+'use strict';
+const $=id=>document.getElementById(id);const names=['fixed','local','shortcut'];
+let sim,playing=false,history=[];
+function config(){return {rate:Number($('rate').value),interval:Number($('interval').value),seed:Number($('seed').value),cutoff:Number($('cutoff').value)}}
+function reset(){playing=false;$('play').textContent='▶ Run';try{
+ sim=new FoamCausality.Experiment(config());history=[sim.stats()];draw();$('status').textContent='Ready · single-site initial quantum state.';
+}catch(e){$('status').textContent='ERROR: '+String(e)}}
+function renderDensity(id,d,reach,max,variant){
+ const ctx=$(id).getContext('2d'),pixels=ctx.createImageData(48,48);
+ const c=[[86,218,190],[187,141,242],[249,161,119]][variant];
+ for(let i=0;i<d.length;i++){
+  const t=Math.min(1,Math.sqrt(d[i]/(max||1))),v=i*4,base=reach[i]?19:6;
+  pixels.data[v]=Math.round(base+c[0]*t);
+  pixels.data[v+1]=Math.round(base+c[1]*t+(reach[i]?14:0));
+  pixels.data[v+2]=Math.round(base+12+c[2]*t+(reach[i]?14:0));
+  pixels.data[v+3]=255;
+ }ctx.putImageData(pixels,0,0);
+}
+function chart(stats){
+ const c=$('graph'),g=c.getContext('2d'),w=c.width,h=c.height;
+ g.fillStyle='#181125';g.fillRect(0,0,w,h);
+ const max=Math.max(.05,...names.map(m=>stats.states[m].massFar))*1.12;
+ for(let i=0;i<5;i++){const y=18+i*(h-51)/4;
+  g.strokeStyle='#4a405a';g.beginPath();g.moveTo(40,y);g.lineTo(w-20,y);g.stroke();
+  g.fillStyle='#e6d8f1';g.font='11px monospace';g.fillText((max*(1-i/4)*100).toFixed(1)+'%',3,y+4);
+ }
+ names.forEach((m,i)=>{
+  const x=95+i*215,bw=75,bh=stats.states[m].massFar/max*(h-51);
+  g.fillStyle=['#8edac5','#b99ae9','#eeb089'][i];g.fillRect(x,h-33-bh,bw,bh);
+  g.fillStyle='#e5d9f1';g.font='12px monospace';g.fillText(m,x-7,h-11);
+  g.fillText((stats.states[m].massFar*100).toFixed(2)+'%',x,h-40-bh);
+ });
+}
+function draw(){
+ if(!sim)return;
+ const ds=names.map(m=>sim.density(m));let max=0;
+ for(const d of ds)for(const p of d)max=Math.max(max,p);
+ ds.forEach((d,i)=>renderDensity(names[i],d,sim.cone(names[i]),max,i));
+ const s=sim.stats();
+ $('steps').textContent=s.steps;$('normF').textContent=s.states.fixed.norm.toFixed(6);
+ $('normL').textContent=s.states.local.norm.toFixed(6);
+ $('normS').textContent=s.states.shortcut.norm.toFixed(6);
+ $('outside').textContent=Math.max(...names.map(m=>s.states[m].massOutsideCone)).toExponential(1);
+ $('rows').textContent='';
+ names.forEach(m=>{
+  const r=s.states[m],tr=document.createElement('tr');
+  const fields=[m,r.reachable,r.maxReachRadius.toFixed(2),(r.massFar*100).toFixed(5),r.massOutsideCone.toExponential(1),r.norm.toFixed(6)];
+  for(const x of fields){const td=document.createElement('td');td.textContent=x;tr.appendChild(td)}
+  $('rows').appendChild(tr);
+ });chart(s);
+}
+function advance(n){if(!sim)return;try{history.push(sim.step(n));draw()}catch(e){playing=false;$('status').textContent='ERROR: '+String(e)}}
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Ⅱ Pause':'▶ Run'};
+$('step').onclick=()=>{playing=false;$('play').textContent='▶ Run';advance(1)};
+$('burst').onclick=()=>{playing=false;$('play').textContent='▶ Run';advance(8)};
+$('reset').onclick=reset;
+['rate','interval','seed','cutoff'].forEach(id=>$(id).addEventListener('change',reset));
+$('audit').onclick=()=>{$('status').textContent='Checking invariants…';setTimeout(()=>{
+ try{const a=FoamCausality.test();$('status').textContent=Object.values(a.checks).filter(Boolean).length+'/'+Object.keys(a.checks).length+' '+(a.pass?'PASS':'FAIL')+'\\n'+Object.entries(a.checks).map(([k,v])=>k+': '+v).join('\\n')}
+ catch(e){$('status').textContent='ERROR: '+String(e)}},0)};
+$('export').onclick=()=>{if(!sim)return;
+ const data={model:'FOAM-009 exact circuit influence cone',config:config(),state:sim.stats(),history,
+ limitations:['prescribed nonlocal gates','not a relativistic light cone','dimensionless coordinates','not quantum gravity']};
+ const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=u;a.download='foam009-circuit-cones.json';a.click();URL.revokeObjectURL(u);
+};
+function animate(){if(playing)advance(1);requestAnimationFrame(animate)}reset();requestAnimationFrame(animate);
+</script></body></html>
