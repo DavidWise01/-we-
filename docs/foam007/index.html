@@ -1,0 +1,121 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FOAM-007 · Unitary Rewiring and Quantum Connectivity</title><style>
+:root{font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:#292037;background:#faf9f5}
+*{box-sizing:border-box}body{margin:0}main{max-width:1320px;margin:auto;padding:22px}
+h1{font-size:clamp(29px,4vw,48px);color:#573a78;letter-spacing:-.04em;line-height:1.15;margin:10px 0}
+h2{font-size:16px;margin:0 0 12px}.muted,small{color:#80758a}.tag{display:inline-block;font:12px monospace;background:#fff;border:1px solid #ddcee9;border-radius:30px;padding:6px 11px;color:#7650a3}
+.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(290px,.9fr);gap:16px;margin-top:17px}
+.panel{border:1px solid #eae3ee;border-radius:16px;background:#fff;padding:16px;box-shadow:0 8px 22px #38254e0a}
+.maps{display:grid;grid-template-columns:1fr 1fr;gap:11px}.map{border:1px solid #ece4f1;background:#fcf9ff;padding:10px;border-radius:12px}
+.map canvas{display:block;width:100%;aspect-ratio:1;background:#150f23;border-radius:8px;image-rendering:pixelated}.map strong{display:block;margin-bottom:7px;font-size:13px}
+#links{display:block;width:100%;height:160px;background:#171021;border-radius:10px}
+.controlgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:12px;font-weight:650;margin-bottom:5px}input{width:100%;padding:8px;border:1px solid #d8cbe7;border-radius:8px;color:#3d2c50}
+button{border:1px solid #d1bee3;border-radius:9px;background:white;color:#65428a;padding:10px 12px;font-weight:700;cursor:pointer}
+button.primary{background:#7652a4;border-color:#7652a4;color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid #bba0d9}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+.metric{background:#f7f3f9;padding:12px;border-radius:10px}.metric b{font-variant-numeric:tabular-nums;display:block;font-size:22px}
+#status{font:12px/1.5 monospace;color:#455f52;white-space:pre-wrap}
+.note{border-left:3px solid #ad91ce;padding-left:11px;color:#695d74;margin-top:13px}
+footer{font-size:12px;color:#827a87;margin:18px 0}
+@media(max-width:850px){.layout{grid-template-columns:1fr}}@media(max-width:440px){main{padding:10px}.panel{padding:11px}.map{padding:5px}.metrics .metric b{font-size:16px}}
+</style></head><body><main>
+<span class="tag">.dlw · FOAM-007 · deterministic graph experiment</span>
+<h1>What if the connections themselves fluctuate?</h1>
+<p class="muted">Instead of changing only bond strength, this model rewires pairs of links while preserving disjoint unitary interactions. Compare the same wavepacket on fixed versus changing connectivity.</p>
+<div class="layout"><section class="panel">
+<h2>Probability densities · 48 × 48</h2>
+<div class="maps"><div class="map"><strong>Fixed nearest-neighbor graph</strong><canvas id="fixed" width="48" height="48"></canvas></div>
+<div class="map"><strong>Rewired connectivity</strong><canvas id="rewired" width="48" height="48"></canvas></div></div>
+<p class="muted" style="font-size:12px">Images share a common intensity scale. The random matching can create long-range hops, so a change in spreading is not uniquely a curvature effect.</p>
+<h2>Example network edges · current rewiring epoch</h2>
+<canvas id="links" width="760" height="160"></canvas>
+<p class="muted" style="font-size:12px">A sparse visualization of one bond layer. Short links are lavender; connections longer than one grid spacing are orange. Visualization samples a subset of the full perfect matching.</p>
+<div class="actions"><button class="primary" id="play">▶ Run</button><button id="step">+1 step</button><button id="burst">+32 steps</button><button id="reset">↺ Reset</button><button id="test">Test invariants</button><button id="export">Export JSON</button></div>
+<div id="status" role="status">Ready.</div>
+</section><aside class="panel">
+<h2>Rewiring controls</h2><div class="controlgrid">
+<div><label for="rate">Rewiring probability (0–1)</label><input id="rate" type="number" min="0" max="1" step=".05" value=".55"></div>
+<div><label for="interval">Connectivity epoch (steps)</label><input id="interval" type="number" min="1" max="100" step="1" value="8"></div>
+<div><label for="seed">Integer seed</label><input id="seed" type="number" min="0" value="731"></div>
+</div>
+<div class="metrics"><div class="metric"><small>Steps</small><b id="steps">0</b></div>
+<div class="metric"><small>State fidelity</small><b id="fidelity">100%</b></div>
+<div class="metric"><small>Fixed norm</small><b id="normA">1.000000</b></div>
+<div class="metric"><small>Rewired norm</small><b id="normB">1.000000</b></div>
+<div class="metric"><small>Fixed spread</small><b id="spreadA">—</b></div>
+<div class="metric"><small>Rewired spread</small><b id="spreadB">—</b></div>
+<div class="metric"><small>Long links / last step</small><b id="long">0</b></div>
+<div class="metric"><small>Rewired bonds / last step</small><b id="rewires">0</b></div></div>
+<p class="note"><strong>Physics limitation:</strong> Node coordinates remain fixed while graph edges swap partners. This is not a dynamical spacetime metric, a topology-changing general-relativistic solution, or a verified model of quantum gravity.</p>
+<p class="note"><strong>Numerical guarantee:</strong> Each bond layer is a perfect matching. Exact two-site unitary gates conserve total wavefunction probability even under deterministic rewiring.</p>
+</aside></div>
+<footer>Rewiring uses seeded disjoint endpoint swaps among adjacent bond pairs. One seed and epoch fix the same network across runs. No autonomous actuation, real-world observation, or claim of a Planck scale. Previous step: <a href="../foam006/">FOAM-006 · boundary independence</a>.</footer>
+</main><script src="./connectivity-foam.js"></script><script>
+'use strict';
+const $=id=>document.getElementById(id);let sim,running=false,history=[];
+function params(){return {rate:Number($('rate').value),interval:Number($('interval').value),seed:Number($('seed').value)}}
+function reset(){running=false;$('play').textContent='▶ Run';
+ try{sim=new FoamConnectivity.Experiment(params());history=[sim.stats()];render();$('status').textContent='Ready · identical normalized initial states.'}
+ catch(e){$('status').textContent='ERROR: '+String(e)}
+}
+function heat(id,data,max,kind){
+ const ctx=$(id).getContext('2d'),frame=ctx.createImageData(48,48);
+ for(let i=0;i<data.length;i++){
+  const t=Math.min(1,Math.sqrt(data[i]/(max||1))),j=i*4;
+  if(kind===0){frame.data[j]=Math.round(11+75*t);frame.data[j+1]=Math.round(17+204*t);frame.data[j+2]=Math.round(30+160*t)}
+  else{frame.data[j]=Math.round(20+222*t);frame.data[j+1]=Math.round(9+129*t);frame.data[j+2]=Math.round(38+206*t)}
+  frame.data[j+3]=255;
+ }ctx.putImageData(frame,0,0);
+}
+function network(){
+ const c=$('links'),g=c.getContext('2d'),w=c.width,h=c.height;
+ g.fillStyle='#171021';g.fillRect(0,0,w,h);
+ if(!sim)return;
+ const epoch=Math.max(0,sim.steps-1);
+ const m=FoamConnectivity.matching(0,0,epoch,sim.rate,sim.seed,sim.interval);
+ // Display a centered subset, compressed and translated to the viewport.
+ const selected=m.pairs.filter(([a,b])=>{
+  const y=Math.floor(a/48),x=a%48;
+  return y>=17&&y<=31&&x>=10&&x<=38&&x%4===0;
+ });
+ const X=i=>15+i/47*(w-30),Y=j=>10+j/47*(h-20);
+ g.lineWidth=1.4;
+ for(const [a,b] of selected){
+  const ax=a%48,ay=Math.floor(a/48),bx=b%48,by=Math.floor(b/48);
+  g.strokeStyle=Math.hypot(ax-bx,ay-by)>1.01?'#edac78':'#ad92d2';
+  g.beginPath();g.moveTo(X(ax),Y(ay));g.lineTo(X(bx),Y(by));g.stroke();
+  g.fillStyle='#cfc2e9';g.fillRect(X(ax)-1.5,Y(ay)-1.5,3,3);
+ }
+}
+function render(){
+ if(!sim)return;
+ const a=sim.density('fixed'),b=sim.density('rewired');let max=0;
+ for(let i=0;i<a.length;i++)max=Math.max(max,a[i],b[i]);
+ heat('fixed',a,max,0);heat('rewired',b,max,1);
+ const s=sim.stats();$('steps').textContent=s.steps;$('fidelity').textContent=(s.fidelity*100).toFixed(3)+'%';
+ $('normA').textContent=s.fixed.norm.toFixed(6);$('normB').textContent=s.rewired.norm.toFixed(6);
+ $('spreadA').textContent=s.fixed.spread.toFixed(2);$('spreadB').textContent=s.rewired.spread.toFixed(2);
+ $('long').textContent=s.longLinksLast;$('rewires').textContent=s.rewiredBondsLast;network();
+}
+function step(n){if(!sim)return;try{const s=sim.step(n);history.push(s);render()}
+ catch(e){running=false;$('status').textContent='ERROR: '+String(e)}}
+$('play').onclick=()=>{running=!running;$('play').textContent=running?'Ⅱ Pause':'▶ Run'};
+$('step').onclick=()=>{running=false;$('play').textContent='▶ Run';step(1)};
+$('burst').onclick=()=>{running=false;$('play').textContent='▶ Run';step(32)};
+$('reset').onclick=reset;
+for(const id of ['rate','interval','seed'])$(id).addEventListener('change',reset);
+$('test').onclick=()=>{$('status').textContent='Verifying...';
+ setTimeout(()=>{try{const r=FoamConnectivity.test();$('status').textContent=Object.values(r.checks).filter(Boolean).length+'/'+Object.keys(r.checks).length+' '+(r.pass?'PASS':'FAIL')+'\\n'+Object.entries(r.checks).map(([k,v])=>k+': '+v).join('\\n')}catch(e){$('status').textContent='ERROR: '+String(e)}},0)};
+$('export').onclick=()=>{
+ if(!sim)return;
+ const data={model:'FOAM-007 unitary graph rewiring',parameters:params(),current:sim.stats(),history,
+ tests:FoamConnectivity.test(),limitations:['dimensionless','prescribed classical connectivity changes','no spacetime metric or Planck-scale claim','open boundary']};
+ const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=u;a.download='foam007-connectivity-evidence.json';a.click();URL.revokeObjectURL(u);
+};
+function animate(){if(running)step(1);requestAnimationFrame(animate)}
+reset();requestAnimationFrame(animate);
+</script></body></html>
