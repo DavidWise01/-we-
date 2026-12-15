@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>FOAM-002 · Time-Correlated Foam</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#221d31;background:#faf9f5}*{box-sizing:border-box}
+body{margin:0}main{max-width:1330px;margin:auto;padding:24px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;flex-wrap:wrap}
+h1{font-size:clamp(26px,3.8vw,48px);letter-spacing:-.04em;color:#45305b;margin:0}
+h2{font-size:1rem;margin:0 0 10px}p{line-height:1.55}small,.muted{color:#777185}
+.tag{font-family:ui-monospace,monospace;border:1px solid #d9cae8;border-radius:99px;padding:6px 10px;background:#fff;color:#7955a4;font-size:12px}
+.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(285px,.85fr);gap:15px;margin-top:18px}
+.panel{background:#fff;border:1px solid #e8e2ec;border-radius:16px;padding:17px;box-shadow:0 10px 32px #48345b0a}
+.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.frame{border:1px solid #eae4ee;border-radius:12px;padding:10px;background:#fdfcff}
+.label{font-weight:700;font-size:13px;margin-bottom:7px}.label span{font-weight:400;color:#777185}
+canvas.heat{display:block;width:100%;aspect-ratio:1;background:#100c1f;border-radius:7px;image-rendering:pixelated}
+#graph{display:block;width:100%;height:116px;background:#171226;border-radius:9px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{border:1px solid #d9cde7;border-radius:9px;padding:10px 14px;background:#fff;color:#4d3272;font-weight:700;cursor:pointer}
+button.primary{background:#684596;color:white;border-color:#684596}button:focus-visible,input:focus-visible{outline:3px solid #c3a9ea}
+.range{margin:13px 0}label{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:7px}
+input[type=range]{width:100%;accent-color:#8056b1}
+input[type=number]{width:110px;padding:8px;border:1px solid #ddd0e7;border-radius:8px}
+.measure{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{border-radius:10px;background:#f7f4fa;padding:12px}.metric .name{font-size:11px;color:#756c7e}.metric .value{font-size:20px;font-variant-numeric:tabular-nums;font-weight:750}
+#test{white-space:pre-wrap;color:#42594e;font:12px/1.5 ui-monospace,monospace;margin-top:12px}
+.equation{font:12px/1.7 ui-monospace,monospace;background:#f8f6fb;padding:12px;border-radius:10px;overflow-wrap:anywhere}
+.note{border-left:3px solid #a68abb;padding-left:12px}
+footer{margin-top:20px;color:#756b7a;font-size:13px}
+@media(max-width:870px){.layout{grid-template-columns:1fr}}@media(max-width:470px){main{padding:13px}.panel{padding:12px}.views{gap:7px}.frame{padding:6px}.metric .value{font-size:16px}}
+</style></head><body><main>
+<header><div><span class="tag">.dlw · FOAM-002 · observation only</span>
+<h1>Wave / Static / Dynamic</h1><p class="muted">A unitary two-dimensional quantum walk comparing uniform, frozen-disorder and changing-disorder bonds.</p></div>
+<span class="tag">48 × 48 sites · seeded time-correlated fluctuations</span></header>
+<div class="layout">
+<section class="panel">
+ <div class="views">
+  <div class="frame"><div class="label">Uniform lattice <span>· control</span></div><canvas class="heat" id="baseline" width="48" height="48" aria-label="Probability density of uniform lattice wavepacket"></canvas></div>
+  <div class="frame"><div class="label">Static <span>· frozen bonds</span></div><canvas class="heat" id="static" width="48" height="48" aria-label="Probability density under frozen bond disorder"></canvas></div><div class="frame"><div class="label">Dynamic <span>· changing bonds</span></div><canvas class="heat" id="dynamic" width="48" height="48" aria-label="Probability density under time-dependent bond disorder"></canvas></div>
+ </div>
+ <div class="controls"><button class="primary" id="toggle">▶ Run</button><button id="single">+ 1 step</button><button id="burst">+ 50 steps</button><button id="reset">↺ Reset</button><button id="download">Export JSON</button></div>
+ <p class="muted" style="font-size:12px">Three identical normalized initial states. Shared color scale. Open edges can reflect waves. Dynamic disorder interpolates between independently seeded fields every chosen correlation interval; this is a prescribed classical time-dependent field.</p>
+ <h2>State fidelity: uniform–static, uniform–dynamic, static–dynamic</h2><canvas id="graph" height="116" width="640"></canvas>
+ <div class="equation">Local bond update: U(θ) = cos(θ) I − i sin(θ) σₓ<br>θ = Δt × hopping; hopping = 1 + disorder × noise(x,y,t)<br>Changing disorder: epoch=floor(t/τ), u=(t mod τ)/τ<br>noise(t)=(1−u)noise[epoch]+u noise[epoch+1]<br>τ=0 freezes the same field as the static control. Each update is unitary.</div>
+</section>
+<aside class="panel">
+ <h2>Experimental controls</h2>
+ <div class="range"><label for="strength">Bond disorder <output id="strengthV">0.45</output></label><input id="strength" type="range" min="0" max="1.2" step=".05" value=".45"/></div>
+ <div class="range"><label for="coherence">Spatial correlation <output id="coherenceV">0.45</output></label><input id="coherence" type="range" min="0" max="1" step=".05" value=".45"/></div>
+ <div class="range"><label for="temporal">Temporal correlation interval (steps) <output id="temporalV">12</output></label><input id="temporal" type="range" min="0" max="80" step="1" value="12"/></div><div class="range"><label for="seed">Random seed</label><input type="number" id="seed" value="2026" min="0" max="2147483647" step="1"/></div>
+ <div class="measure">
+  <div class="metric"><div class="name">Steps</div><div class="value" id="steps">0</div></div>
+  <div class="metric"><div class="name">Static vs dynamic fidelity</div><div class="value" id="fidelity">1.0000</div></div>
+  <div class="metric"><div class="name">Norm · uniform</div><div class="value" id="normA">1.000000</div></div>
+  <div class="metric"><div class="name">Norm · foam</div><div class="value" id="normB">1.000000</div></div>
+  <div class="metric"><div class="name">Right-half probability · uniform</div><div class="value" id="transA">0.0000</div></div>
+  <div class="metric"><div class="name">Right-half probability · static</div><div class="value" id="transB">0.0000</div></div><div class="metric"><div class="name">Right-half probability · dynamic</div><div class="value" id="transC">0.0000</div></div>
+ </div>
+ <div class="controls"><button id="tests">Run invariant tests</button></div><div id="test" role="status">Not yet tested in this browser.</div>
+ <p class="note" style="font-size:13px"><strong>Interpretation:</strong> This is a seeded <em>classical time-dependent hopping-disorder</em> quantum-walk toy model. It does not model metric curvature, quantized gravity, or a genuine fluctuating quantum spacetime. Single-realization fidelity differences alone do not establish scattering or universal transport laws. No physical meter-to-grid conversion is asserted.</p>
+</aside></div>
+<footer>Method: four sequential layers of exact unitary nearest-neighbor gates per step. Temporal fields are piecewise-linearly interpolated between seeded spatial patterns: correlations are model-dependent, not an independently measured quantum-noise spectrum. Layer order introduces lattice anisotropy; boundaries reflect. All units dimensionless.</footer>
+</main>
+<script src="./temporal-foam.js"></script><script>
+'use strict';
+const $=id=>document.getElementById(id);
+let running=false,sim,history=[];
+function newSimulation(){
+ running=false;$('toggle').textContent='▶ Run';
+ sim=new FoamLab.TemporalExperiment({strength:Number($('strength').value),spatial:Number($('coherence').value),temporal:Number($('temporal').value),seed:Number($('seed').value)});
+ history=[{step:0,us:1,ud:1,sd:1}];draw();
+}
+function paint(id,density,max,variant){
+ const cv=$(id),ctx=cv.getContext('2d'),frame=ctx.createImageData(FoamLab.W,FoamLab.H);
+ for(let i=0;i<density.length;i++){
+  const t=Math.max(0,Math.min(1,Math.sqrt(density[i]/(max||1)))),p=i*4;
+  if(variant===0){frame.data[p]=Math.round(8+50*t);frame.data[p+1]=Math.round(13+216*t);frame.data[p+2]=Math.round(32+183*t)}
+  else if(variant===1){frame.data[p]=Math.round(17+222*t);frame.data[p+1]=Math.round(8+127*t);frame.data[p+2]=Math.round(34+211*t)}
+  else{frame.data[p]=Math.round(14+160*t);frame.data[p+1]=Math.round(10+207*t);frame.data[p+2]=Math.round(35+95*t)}
+  frame.data[p+3]=255;
+ }
+ ctx.putImageData(frame,0,0);
+}
+function plot(){
+ const cv=$('graph'),ctx=cv.getContext('2d'),w=cv.width,h=cv.height;
+ ctx.fillStyle='#171226';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#4e465d';ctx.lineWidth=1;
+ for(let k=0;k<5;k++){const y=8+k*(h-16)/4;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+ const maxStep=Math.max(50,sim.steps);
+ for(const [name,color] of [['us','#a9ecd8'],['ud','#f4bc86'],['sd','#d3a0f8']]){
+  ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();
+  history.forEach((p,i)=>{const x=p.step/maxStep*w,y=8+(1-p[name])*(h-16);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});
+  ctx.stroke();
+ }
+ ctx.fillStyle='#e7daf6';ctx.font='11px monospace';ctx.fillText('1.0',4,17);ctx.fillText('0.0',4,h-4);
+ ctx.fillStyle='#a9ecd8';ctx.fillText('U–S',w-130,17);ctx.fillStyle='#f4bc86';ctx.fillText('U–D',w-90,17);ctx.fillStyle='#d3a0f8';ctx.fillText('S–D',w-50,17);
+}
+function draw(){
+ const da=sim.density('uniform'),db=sim.density('static'),dc=sim.density('dynamic');
+ let max=0;for(let i=0;i<da.length;i++)max=Math.max(max,da[i],db[i],dc[i]);
+ paint('baseline',da,max,0);paint('static',db,max,1);paint('dynamic',dc,max,2);
+ const s=sim.stats();
+ $('steps').textContent=s.steps;
+ $('fidelity').textContent=s.fidelityStaticDynamic.toFixed(4);
+ $('fidelityUD').textContent=s.fidelityUniformDynamic.toFixed(4);
+ $('normA').textContent=s.normUniform.toFixed(6);$('normB').textContent=s.normStatic.toFixed(6);$('normC').textContent=s.normDynamic.toFixed(6);
+ $('transA').textContent=s.uniform.transmission.toFixed(4);$('transB').textContent=s.static.transmission.toFixed(4);$('transC').textContent=s.dynamic.transmission.toFixed(4);
+ $('strengthV').textContent=sim.strength.toFixed(2);$('coherenceV').textContent=sim.spatial.toFixed(2);$('temporalV').textContent=String(sim.temporal);
+ plot();
+}
+function step(n=1){
+ const result=sim.step(n);
+ history.push({step:result.steps,us:result.fidelityUniformStatic,ud:result.fidelityUniformDynamic,sd:result.fidelityStaticDynamic});
+ if(history.length>1000)history=history.filter((_,i)=>i%2===0);
+ draw();
+}
+$('toggle').onclick=()=>{running=!running;$('toggle').textContent=running?'Ⅱ Pause':'▶ Run'};
+$('single').onclick=()=>{running=false;$('toggle').textContent='▶ Run';step(1)};
+$('burst').onclick=()=>{running=false;$('toggle').textContent='▶ Run';step(50)};
+$('reset').onclick=newSimulation;
+for(const id of ['strength','coherence','temporal','seed'])$(id).addEventListener('change',newSimulation);
+$('tests').onclick=()=>{
+ const r=FoamLab.temporalTest();
+ $('test').textContent=Object.values(r.checks).filter(Boolean).length+'/'+Object.keys(r.checks).length+' PASS\\n'+Object.entries(r.checks).map(([k,v])=>(v?'✓ ':'✕ ')+k).join('\\n')+(r.pass?'\\nAll invariants passed.':'\\nVerification failure: inspect results.');
+};
+$('download').onclick=()=>{
+ const data={model:'FOAM-002 deterministic temporal bond-disorder quantum walk',parameters:{strength:sim.strength,seed:sim.seed,spatial:sim.spatial,temporalSteps:sim.temporal,dt:FoamLab.DT,width:FoamLab.W,height:FoamLab.H},current:sim.stats(),history,invariantTests:FoamLab.temporalTest(),limitations:['classical synthetic time-dependent hopping disorder','piecewise-linear temporal pattern transitions','not quantum gravity','dimensionless lattice','no physical experimental verification']};
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='foam002-temporal-evidence.json';a.click();URL.revokeObjectURL(u);
+};
+function animate(){if(running)step(2);requestAnimationFrame(animate)}
+newSimulation();requestAnimationFrame(animate);
+</script></body></html>
