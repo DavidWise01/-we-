@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FOAM-063 · Anytime temporal certification</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#101719;color:#eaf5ed;font:16px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+main{max-width:940px;margin:auto;padding:clamp(18px,5vw,52px)}h1,h2{color:#8ef5d2}a{color:#b9a0ff}small,.muted{color:#afc0bd}
+.panel{background:#172326;border:1px solid #557570;border-radius:14px;padding:22px;margin:20px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.metric{background:#0c1719;border:1px solid #2b5250;border-radius:9px;padding:14px}
+.metric strong{display:block;font-size:1.4rem;color:#f4d080}
+label{display:block;margin:14px 0}input{width:100%;accent-color:#8ef5d2}
+svg{max-width:100%;height:auto}pre{overflow:auto;padding:18px;background:#0c1719;border-radius:9px}
+code{color:#e1d1ff}button{background:#224b43;border:1px solid #66c7a8;color:white;border-radius:8px;padding:8px 14px;cursor:pointer}
+</style></head><body><main>
+<p class="muted">Hegemonic · Diodic · Temporal · .dlw</p>
+<h1>FOAM-063 · Anytime temporal certification</h1>
+<p>Ville's inequality for a nonnegative, history-adapted survival supermartingale. This is a synthetic qualification laboratory, not a physical quantum-foam result.</p>
+<div class="panel"><h2>Governing invariant</h2>
+<p><code>Zₖ = Iₖ / Qₖ, &nbsp; Qₖ = ∏ⱼ₍₀…ₖ₋₁₎ qⱼ</code></p>
+<p><code>E[Zₖ₊₁ | Fₖ] ≤ Zₖ</code></p>
+<p><code>Pr(supₖ Zₖ ≥ 1/α) ≤ α</code></p>
+<p class="muted">The probability bound applies to exceptional normalized survival, not directly to the correctness of a measurement policy.</p></div>
+<div class="panel"><h2>Constant-factor example</h2>
+<label>Contraction factor q: <output id="qout">0.50</output><input id="q" type="range" min="0.1" max="0.95" value="0.5" step="0.05"></label>
+<label>Conditional multiplier r: <output id="rout">0.80</output><input id="r" type="range" min="0" max="1" value="0.8" step="0.05"></label>
+<label>Significance level α: <output id="aout">0.05</output><input id="alpha" type="range" min="0.01" max="0.25" value="0.05" step="0.01"></label>
+<label>Maximum temporal depth: <output id="kout">12</output><input id="depth" type="range" min="1" max="30" value="12" step="1"></label>
+<div class="grid"><div class="metric">First threshold-crossing block<strong id="cross">—</strong></div><div class="metric">Crossing probability by horizon<strong id="p">—</strong></div><div class="metric">Ville upper bound<strong id="limit">—</strong></div><div class="metric">Expected normalized value at horizon<strong id="z">—</strong></div></div>
+<svg id="chart" viewBox="0 0 800 220" role="img" aria-label="Survival probability and Ville upper bound versus temporal depth"><line x1="50" y1="185" x2="760" y2="185" stroke="#a9b6b2"/><line x1="50" y1="15" x2="50" y2="185" stroke="#a9b6b2"/><path id="curve" fill="none" stroke="#8ef5d2" stroke-width="3"/><path id="bound" fill="none" stroke="#f4d080" stroke-width="2" stroke-dasharray="7 5"/><text x="50" y="207" fill="#eaf5ed">0</text><text x="740" y="207" fill="#eaf5ed">depth</text><text x="15" y="20" fill="#eaf5ed">1</text></svg>
+<p class="muted">Turquoise: survival probability (q·r)ⁿ. Gold: Ville threshold α. The exact threshold-crossing probability is computed separately above; this chart illustrates survival.</p></div>
+<div class="panel"><h2>ASCII constitutional geometry</h2>
+<pre>       { i : origin }
+             |
+        [ id : Sₖ ]
+             |
+       qₖ  /   \  STOP
+         SURVIVE
+             |
+      (( sid : Zₖ ))
+             |
+      EXPECTATION ≤ 1
+             |
+        ACCEPT / HOLD</pre></div>
+<div class="panel"><h2>Qualification result</h2>
+<div class="grid"><div class="metric">Counted exact checks<strong>4,536 / 4,536</strong></div><div class="metric">Synthetic cases<strong>324</strong></div><div class="metric">Failed checks<strong>0</strong></div><div class="metric">Maximum depth<strong>6</strong></div></div>
+<p>Exact rational Python evaluation; branching probabilities depend on history. The infinite-horizon guarantee is mathematical, not an empirical finite-tree claim.</p>
+<a href="./foam063.py">Python verifier</a> · <a href="./foam063-results.json">Qualification report</a> · <a href="../foam049/">Retained FOAM-049</a></div>
+<script>
+const ids=["q","r","alpha","depth"];for(const id of ids)document.getElementById(id).addEventListener("input",draw);
+function draw(){
+const q=+document.getElementById("q").value,r=+document.getElementById("r").value,alpha=+document.getElementById("alpha").value,depth=+document.getElementById("depth").value;
+for(const [id,val] of [["qout",q.toFixed(2)],["rout",r.toFixed(2)],["aout",alpha.toFixed(2)],["kout",depth]])document.getElementById(id).textContent=val;
+const first=Math.ceil(Math.log(1/alpha)/Math.log(1/q)-1e-12),cross=first<=depth?Math.pow(q*r,first):0;
+document.getElementById("cross").textContent=first<=depth?String(first):"Not reached";
+document.getElementById("p").textContent=cross.toPrecision(5);
+document.getElementById("limit").textContent=alpha.toFixed(3);
+document.getElementById("z").textContent=Math.pow(r,depth).toPrecision(5);
+const plot=fn=>Array.from({length:depth+1},(_,i)=>(i?"L":"M")+(50+710*i/depth).toFixed(1)+" "+(185-170*fn(i)).toFixed(1)).join(" ");
+document.getElementById("curve").setAttribute("d",plot(i=>Math.pow(q*r,i)));
+document.getElementById("bound").setAttribute("d",plot(()=>alpha));
+}draw();
+</script></main></body></html>
