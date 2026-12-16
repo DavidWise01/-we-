@@ -1,0 +1,15 @@
+{
+  "generation": "FOAM-065",
+  "model": "iid Bernoulli paired-win probability",
+  "method": "uniform Beta(1,1) mixture-likelihood confidence sequence",
+  "depth": 12,
+  "cases": 9,
+  "exact_assertions_passed": 2188,
+  "failed_assertions": 0,
+  "example": {
+    "p": "1/2",
+    "alpha": "1/20",
+    "crossing_by_depth_12": "3/256"
+  },
+  "scope": "Synthetic iid Bernoulli only; finite-tree checks are not quantum loss-mean evidence."
+}
