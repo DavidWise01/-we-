@@ -1,0 +1,13 @@
+{
+  "generation": "FOAM-066",
+  "model": "synthetic paired loss ±1",
+  "assumption": "constant conditional mean of bounded differences in [-1,1]",
+  "method": "Hoeffding-Azuma with alpha/(n(n+1)) spending",
+  "parameter_cases": 20,
+  "depth": 16,
+  "assertions_passed": 4836,
+  "failed_assertions": 0,
+  "arithmetic": "exact rational probability; floating-point interval radii",
+  "source": "docs/foam066/foam066.py",
+  "limits": "Synthetic statistical qualification only. Not real quantum lattice observations."
+}
