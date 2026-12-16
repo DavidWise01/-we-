@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-037 | Continuous phase estimation</title><style>body{background:#101610;color:#aaffaa;font:15px ui-monospace,monospace;padding:clamp(1rem,4vw,3rem);max-width:1000px;margin:auto}select{background:#18251b;color:#aaffaa;border:1px solid #47794f;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>FOAM-037 · Continuous phase estimation and noise robustness</h1><p>Two reference settings (0,π/2), two future snapshots each, top 24 selected sites. Four phase probes calibrate a two-parameter least-squares response. 37 off-grid continuous phases per mode.</p><label>Network <select id="mode"><option>fixed</option><option>local</option><option>shortcut</option></select></label><pre id="out"></pre><p>The deterministic signed readout perturbations are synthetic additive errors on the selected measurement features; they are not multinomial photon-counting or normalized probability samples. Calibration uses the known circuit and one unknown phase parameter. No arbitrary-state tomography or gravitational claim.</p><script src="../foam009/causal-cones.js"></script><script>
+function qualify(F){
+ const C=Math.cos(F.DT),S=Math.sin(F.DT),noiseLevels=[0,1e-6,1e-5,1e-4,1e-3],count=37,rows=[];
+ let checks=0,maxResidual=0,estimates=0;
+ function assert(v){if(!v)throw Error('FOAM-037 qualification failed');checks++}
+ function check(a,b){let e=Math.abs(a-b);maxResidual=Math.max(e,maxResidual);assert(e<1e-10)}
+ function feature(mode,initial,pivot,nodes,theta){
+  const out=[];for(const reference of [0,Math.PI/2]){
+   const re=new Float64Array(initial.re),im=new Float64Array(initial.im),q=theta+reference,x=re[pivot],y=im[pivot];
+   re[pivot]=x*Math.cos(q)-y*Math.sin(q);im[pivot]=x*Math.sin(q)+y*Math.cos(q);
+   for(let t=8;t<10;t++){for(let k=0;k<4;k++)for(const [a,b] of F.matching(mode,k,t,.55,731,8).pairs){
+    const ar=re[a],ai=im[a],br=re[b],bi=im[b];
+    re[a]=C*ar+S*bi;im[a]=C*ai-S*br;re[b]=C*br+S*ai;im[b]=C*bi-S*ar;
+   }for(const n of nodes)out.push(re[n]*re[n]+im[n]*im[n])}
+  }return out;
+ }
+ for(const mode of F.MODES){
+  const ex=new F.Experiment({rate:.55,seed:731,interval:8,cutoff:8});ex.step(8);
+  const d=ex.density(mode),rank=Array.from({length:F.N},(_,i)=>i).sort((a,b)=>d[b]-d[a]),pivot=rank[1],nodes=rank.slice(0,24);
+  const templates=[0,Math.PI/2,Math.PI,3*Math.PI/2].map(t=>feature(mode,ex.states[mode],pivot,nodes,t));
+  const mid=templates[0].map((_,i)=>(templates[0][i]+templates[2][i])/2),
+        bc=templates[0].map((v,i)=>(v-templates[2][i])/2),
+        bs=templates[1].map((v,i)=>(v-templates[3][i])/2);
+  for(let i=0;i<mid.length;i++)check(mid[i],(templates[1][i]+templates[3][i])/2);
+  const gg=bc.reduce((s,v)=>s+v*v,0),hh=bs.reduce((s,v)=>s+v*v,0),gh=bc.reduce((s,v,i)=>s+v*bs[i],0),det=gg*hh-gh*gh;
+  assert(det>1e-8*gg*hh);assert(d[pivot]>0);assert(mid.length===96);
+  const precomputed=Array.from({length:count},(_,k)=>({theta:2*Math.PI*(k+.37)/count,features:feature(mode,ex.states[mode],pivot,nodes,2*Math.PI*(k+.37)/count)}));
+  const output=[];let priorMax=-1;
+  for(const noise of noiseLevels){let maximum=0,total=0;
+   for(let k=0;k<count;k++){
+    const {theta,features}=precomputed[k],r1=features.reduce((s,v,i)=>s+bc[i]*(v+noise*Math.sin((k+1)*17.23+(i+1)*3.17)-mid[i]),0),
+      r2=features.reduce((s,v,i)=>s+bs[i]*(v+noise*Math.sin((k+1)*17.23+(i+1)*3.17)-mid[i]),0);
+    const cos=(r1*hh-r2*gh)/det,sin=(r2*gg-r1*gh)/det,estimate=Math.atan2(sin,cos),
+       error=Math.abs(Math.atan2(Math.sin(estimate-theta),Math.cos(estimate-theta)));
+    assert(Number.isFinite(error));assert(error<.05);if(noise===0)assert(error<1e-10);
+    maximum=Math.max(maximum,error);total+=error;estimates++;
+   }
+   assert(maximum>=priorMax-1e-10);priorMax=maximum;
+   output.push({noise,maxError:maximum,meanError:total/count});
+  }
+  rows.push({mode,pivot,selectedSites:nodes.length,features:mid.length,det,output});
+ }
+ return {checks,maxResidual,estimates,rows};
+}
+
+const result=qualify(FoamCausality);function draw(){const r=result.rows.find(x=>x.mode===document.getElementById('mode').value);document.getElementById('out').textContent='PIVOT '+r.pivot+'\nMEASURED SITES '+r.selectedSites+'\nTOTAL FEATURES '+r.features+'\nGRAM DETERMINANT '+r.det+'\n\nNOISE AMPLITUDE     MAX PHASE ERROR (RAD)     MEAN PHASE ERROR (RAD)\n'+r.output.map(q=>[q.noise,q.maxError,q.meanError].map(v=>v.toExponential(8).padStart(22)).join(' ')).join('\n')+'\n\nASSERTIONS '+result.checks+' · ESTIMATES '+result.estimates+' · MAX RESIDUAL '+result.maxResidual}document.getElementById('mode').onchange=draw;draw();</script></html>
