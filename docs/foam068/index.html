@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-068 · Hybrid confidence sequence</title>
+<style>body{margin:auto;max-width:920px;padding:clamp(20px,5vw,48px);background:#f3f1ec;color:#203e39;font:16px/1.6 ui-monospace,Consolas,monospace}h1,h2{color:#087665}section{padding:20px;border:1px solid #acc5bd;border-radius:12px;background:white;margin:18px 0}button{background:#175c51;color:white;border:0;padding:10px;border-radius:8px;margin:4px}input{width:100%;accent-color:#087665}a{color:#6845b8}pre{overflow:auto}strong{color:#064e42}</style>
+<p>Hegemonic · Diodic · Temporal · .dlw</p><h1>FOAM-068 · Hybrid variance-adaptive certification</h1>
+<p>Two anytime confidence sequences, one fixed error allowance. Synthetic IID bounded paired differences only.</p>
+<section><h2>Governing invariant</h2><p>αH = wα; αB = (1−w)α</p><p>C* = C-Hoeffding(αH) ∩ C-Bernstein(αB)</p><strong>Pr(∀n : Δ ∈ C*n) ≥ 1−α</strong></section>
+<section><h2>Live observation chamber</h2><button id="neg">Aggressive better (−1)</button><button id="tie">Tie (0)</button><button id="pos">Equal better (+1)</button><button id="reset">Reset</button><p>Significance α = <span id="av">0.050</span></p><input id="alpha" type="range" min=".01" max=".2" step=".005" value=".05"><p>Hoeffding error share w = <span id="wv">0.50</span></p><input id="split" type="range" min=".05" max=".95" step=".05" value=".5"><p id="stats"></p><p id="bounds"></p><p><strong id="decision">HOLD</strong></p><svg viewBox="0 0 700 125" style="width:100%"><rect x="40" y="35" width="620" height="35" fill="#dce9e2"/><rect id="hbox" x="40" y="35" width="620" height="35" fill="#9b8dd2" opacity=".45"/><rect id="bbox" x="40" y="45" width="620" height="15" fill="#21a58c" opacity=".6"/><rect id="hybrid" x="40" y="48" width="620" height="9" fill="#07534b"/><line x1="350" y1="20" x2="350" y2="80" stroke="#c27635" stroke-dasharray="4 4"/><text x="350" y="14" text-anchor="middle">Δ = 0</text><text x="40" y="95">−1</text><text x="660" y="95" text-anchor="end">+1</text><text x="350" y="116" text-anchor="middle">Purple: Hoeffding · Mint: Bernstein · Dark: intersection</text></svg></section>
+<section><h2>Executable verification</h2><p><strong>20,091 / 20,091 PASS</strong> · 0 failures · 24 configurations · depth 8</p><p><a href="./foam068.py">Exact-tree verifier</a> · <a href="./foam068-results-summary.json">Detailed results</a> · <a href="../foam067/">FOAM-067 predecessor</a></p><p>Physical ER=EPR: HOLD. Quantum lattice integration: pending.</p></section>
+<section><pre>      { i : OBSERVATION }
+             |
+       [ id : D₁...Dₙ ]
+             |
+      +------+------+
+      |             |
+    RANGE         VARIANCE
+      |             |
+      +------+------+
+             |
+        (( sid : C* ))
+             |
+     ACT / REFUSE / HOLD
+             |
+       HISTORY RETAINED</pre></section>
+<script>let data=[];const e=id=>document.getElementById(id);function clip(lo,hi){return [Math.max(-1,lo),Math.min(1,hi)]}function paint(id,b){e(id).setAttribute('x',40+310*(b[0]+1));e(id).setAttribute('width',310*Math.max(0,b[1]-b[0]))}function draw(){let n=data.length,s=data.reduce((a,b)=>a+b,0),ss=data.reduce((a,b)=>a+b*b,0),mu=n?s/n:0,a=+e('alpha').value,w=+e('split').value;let rh=n?Math.sqrt(2*Math.log(2*n*(n+1)/(a*w))/n):Infinity,v=n>1?Math.max(0,(ss-s*s/n)/(n-1)):0,z=n>1?Math.log(4*n*(n+1)/(a*(1-w))):0,rb=n>1?Math.sqrt(2*v*z/n)+14*z/(3*(n-1)):Infinity;let h=clip(mu-rh,mu+rh),b=clip(mu-rb,mu+rb),u=[Math.max(h[0],b[0]),Math.min(h[1],b[1])];e('av').textContent=a.toFixed(3);e('wv').textContent=w.toFixed(2);e('stats').textContent='n='+n+' mean='+mu.toFixed(4)+' variance='+(n>1?v.toFixed(4):'—');e('bounds').textContent='Hybrid ['+u[0].toFixed(4)+', '+u[1].toFixed(4)+']';e('decision').textContent=u[1]<0?'AGGRESSIVE LOWER EXPECTED LOSS':u[0]>0?'EQUAL LOWER EXPECTED LOSS':'HOLD · ZERO NOT EXCLUDED';paint('hbox',h);paint('bbox',b);paint('hybrid',u)}for(let [id,v] of [['neg',-1],['tie',0],['pos',1]])e(id).onclick=()=>{data.push(v);draw()};e('reset').onclick=()=>{data=[];draw()};e('alpha').oninput=e('split').oninput=draw;draw();</script></html>
