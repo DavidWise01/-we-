@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-064 · Anytime-valid evidence</title>
+<style>body{background:#10191b;color:#e9f5ef;font:16px/1.6 ui-monospace,Consolas,monospace;max-width:880px;margin:auto;padding:28px}h1,h2{color:#80f2ce}section{background:#182629;padding:22px;margin:20px 0;border:1px solid #4d706a;border-radius:14px}button,select{background:#234d45;color:white;padding:10px;border:1px solid #70c5aa;border-radius:8px;margin:4px}a{color:#b8a3ff}strong{color:#efcf8d}svg{max-width:100%}pre{overflow:auto}</style>
+<p>Hegemonic · Diodic · Temporal · .dlw</p><h1>FOAM-064 · Anytime-valid decision evidence</h1><p>Synthetic sequential test for the sign of paired policy loss differences. The mathematical anytime bound requires the stated conditional fair-coin null.</p>
+<section><h2>Governing invariant</h2><p>Eᴬₙ=(3/2)^s (1/2)^(n−s)</p><p>Eᴱₙ=(1/2)^s (3/2)^(n−s)</p><p>Eₙ=(Eᴬₙ+Eᴱₙ)/2</p><strong>Pr(supₙ Eₙ ≥ 1/α | H₀) ≤ α</strong></section>
+<section><h2>Sequential chamber</h2><button id="ag">Aggressive better</button><button id="eq">Equal better</button><button id="reset">Reset</button><label> α <select id="alpha"><option value=".05">5%</option><option value=".01">1%</option><option value=".1">10%</option></select></label><p>n = <strong id="n">0</strong> · aggressive wins = <strong id="s">0</strong> · e-value = <strong id="v">1</strong></p><p id="decision">HOLD</p><svg viewBox="0 0 700 220" role="img" aria-label="Log e-value over sequential trials"><path d="M45 15V185H680" stroke="#b2c7c2" fill="none"/><path id="line" stroke="#80f2ce" stroke-width="3" fill="none"/><path id="threshold" stroke="#efcf8d" stroke-dasharray="6 4" stroke-width="2" fill="none"/><text x="45" y="206" fill="white">0</text><text x="600" y="206" fill="white">trials</text></svg><p>A mixture crossing rejects the specified null; directional conclusions require their own error control. Previous crossings are retained across subsequent observations.</p></section>
+<section><h2>Exact qualification</h2><p><strong>12,467 / 12,467 PASS</strong> · 0 failures · 4,096 terminal histories · depth 12</p><p>Finite-tree exact rational qualification; unbounded Ville guarantee follows from the martingale proof, not the finite run.</p><p><a href="./foam064.py">Executable Python</a> · <a href="./foam064-results.json">Results</a> · <a href="../foam063/">FOAM-063 predecessor</a></p></section>
+<section><pre>          { i : ORIGIN }
+                |
+        [ id : paired data ]
+           /         \
+         Eᴬ           Eᴱ
+           \         /
+         (( sid : E ))
+                |
+         CROSS / HOLD
+                |
+        ORIGIN RETAINED</pre></section>
+<script>let seq=[];const el=id=>document.getElementById(id);function draw(){const alpha=+el('alpha').value;let s=0,vals=[1],max=1;seq.forEach((bit,i)=>{s+=bit;let n=i+1,A=1.5**s*.5**(n-s),E=.5**s*1.5**(n-s),v=(A+E)/2;vals.push(v);max=Math.max(max,v)});el('n').textContent=seq.length;el('s').textContent=s;el('v').textContent=vals.at(-1).toPrecision(6);el('decision').textContent=max>=1/alpha?'THRESHOLD CROSSED · null evidence flagged':'HOLD · insufficient evidence';let ymax=Math.max(2,Math.log10(max)+.5,Math.log10(1/alpha)+.5),bottom=-2;const y=v=>185-170*(Math.log10(Math.max(1e-14,v))-bottom)/(ymax-bottom),x=i=>45+635*i/Math.max(1,seq.length);el('line').setAttribute('d',vals.map((v,i)=>(i?'L':'M')+x(i)+' '+y(v)).join(' '));el('threshold').setAttribute('d','M45 '+y(1/alpha)+' H680')}el('ag').onclick=()=>{seq.push(1);draw()};el('eq').onclick=()=>{seq.push(0);draw()};el('reset').onclick=()=>{seq=[];draw()};el('alpha').onchange=draw;draw();</script>
