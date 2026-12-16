@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-034 | Phase interference</title><style>body{background:#101610;color:#aaffaa;font:15px ui-monospace,monospace;padding:clamp(1rem,4vw,3rem);max-width:1050px;margin:auto}select{background:#18251b;color:#aaffaa;border:1px solid #47794f;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>FOAM-034 · Phase interference</h1><p>Prepare identical probabilities at step 8, rotate the second-most occupied site by +π/2, and evolve both states through the same subsequent gates for eight more steps. The control state receives a global +π/2 phase.</p><label>Network <select id="mode"><option>fixed</option><option>local</option><option>shortcut</option></select></label><pre id="out"></pre><p>Global phase is unobservable. Relative phase can alter later occupation and two-site mutual information. The gate causal cone is independent of the selected phase; this is not a claim of superluminal signalling.</p><script src="../foam009/causal-cones.js"></script><script>
+function qualify(F){const history=8,forward=8,c=Math.cos(F.DT),s=Math.sin(F.DT),h=p=>p<=0||p>=1?0:-p*Math.log2(p)-(1-p)*Math.log2(1-p);let checks=0,maxResidual=0,rows=[];
+function assert(v){if(!v)throw Error('FOAM-034 assertion');checks++}function check(x,y){const e=Math.abs(x-y);maxResidual=Math.max(maxResidual,e);assert(e<1e-10)}
+function clone(a){return {re:new Float64Array(a.re),im:new Float64Array(a.im)}}
+function density(a){return a.re.map((v,i)=>v*v+a.im[i]*a.im[i])}
+function norm(x){return x.reduce((z,v)=>z+v,0)}
+function evolve(a,mode,t){for(let k=0;k<4;k++)for(const [i,j] of F.matching(mode,k,t,.55,731,8).pairs){const ar=a.re[i],ai=a.im[i],br=a.re[j],bi=a.im[j],r1=c*ar+s*bi,i1=c*ai-s*br,r2=c*br+s*ai,i2=c*bi-s*ar;a.re[i]=r1;a.im[i]=i1;a.re[j]=r2;a.im[j]=i2}}
+const e=new F.Experiment({rate:.55,seed:731,interval:8,cutoff:8});e.step(history);
+for(const mode of F.MODES){const before=e.density(mode),selected=Array.from({length:F.N},(_,i)=>i).sort((a,b)=>before[b]-before[a]).slice(0,12),pivot=selected[1],reference=clone(e.states[mode]),relative=clone(e.states[mode]),global=clone(e.states[mode]);
+const a=relative.re[pivot],b=relative.im[pivot];relative.re[pivot]=-b;relative.im[pivot]=a;
+for(let i=0;i<F.N;i++){const x=global.re[i],y=global.im[i];global.re[i]=-y;global.im[i]=x}
+for(let i=0;i<F.N;i++){check(before[i],relative.re[i]**2+relative.im[i]**2);check(before[i],global.re[i]**2+global.im[i]**2)}
+check(norm(before),1);assert(before[pivot]>1e-12);
+const timeline=[];
+for(let k=0;k<forward;k++){const t=history+k;evolve(reference,mode,t);evolve(relative,mode,t);evolve(global,mode,t);const x=density(reference),y=density(relative),z=density(global);let tv=0,maxSite=0,maxInfo=0;
+for(let i=0;i<F.N;i++){tv+=Math.abs(x[i]-y[i])/2;maxSite=Math.max(maxSite,Math.abs(x[i]-y[i]));check(x[i],z[i]);assert(x[i]>=-1e-15&&y[i]>=-1e-15)}
+check(norm(x),1);check(norm(y),1);check(norm(z),1);
+for(let i=0;i<12;i++)for(let j=i+1;j<12;j++){const u=selected[i],v=selected[j],infoX=h(x[u])+h(x[v])-h(x[u]+x[v]),infoY=h(y[u])+h(y[v])-h(y[u]+y[v]);maxInfo=Math.max(maxInfo,Math.abs(infoX-infoY));assert(infoX>=-1e-12&&infoY>=-1e-12)}
+assert(tv>1e-6);assert(maxInfo>1e-8);timeline.push({step:k+1,totalVariation:tv,maxSite,maxPairInfoShift:maxInfo})}
+rows.push({mode,pivot,pivotProbability:before[pivot],selected,timeline})}
+return {checks,maxResidual,rows}}
+
+const result=qualify(FoamCausality);function draw(){const r=result.rows.find(x=>x.mode===document.getElementById('mode').value);document.getElementById('out').textContent='PHASE PIVOT SITE '+r.pivot+'\nINITIAL PIVOT OCCUPATION '+r.pivotProbability+'\n\nFUTURE STEP   TV DISTANCE    MAX SITE SHIFT   MAX PAIR INFO SHIFT\n'+r.timeline.map(x=>[x.step,x.totalVariation.toFixed(9),x.maxSite.toFixed(9),x.maxPairInfoShift.toFixed(9)].map(v=>String(v).padStart(17)).join(' ')).join('\n')+'\n\nASSERTIONS '+result.checks+' · MAX RESIDUAL '+result.maxResidual}document.getElementById('mode').onchange=draw;draw();</script></html>
