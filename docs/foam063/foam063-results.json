@@ -1,0 +1,11 @@
+{
+  "generation": "FOAM-063",
+  "model": "synthetic dependent adaptive survival tree",
+  "arithmetic": "exact rational",
+  "cases": 324,
+  "assertions_passed": 4536,
+  "failed_assertions": 0,
+  "max_crossing_minus_alpha": "0",
+  "depth_max": 6,
+  "claim": "finite-tree check only; Ville bound is proved analytically"
+}
