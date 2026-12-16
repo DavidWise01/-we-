@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-047 | Common random numbers</title><style>body{background:#101610;color:#aaffaa;font:15px ui-monospace,monospace;padding:clamp(1rem,4vw,3rem);max-width:1050px;margin:auto}select{background:#18251b;color:#aaffaa;border:1px solid #47794f;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>FOAM-047 · Variance-reduced allocation selection</h1><p>Five policy candidates share common random uniform streams in each posterior continuation when evaluated by the CRN selector. Candidate counts use prefixes of the same streams, inducing positive correlation between allocations. The legacy independent selector uses two phase particles × two continuations; the CRN selector uses three phase particles × two continuations. Both share pilot counts, but selection and final evaluation draws are separate. Three network modes, two shot budgets, two phase populations, 144 held-out trials.</p><label>Network <select id="mode"><option>fixed</option><option>local</option><option>shortcut</option></select></label><pre id="out"></pre><p>CRN coupling can reduce variance of pairwise estimated loss differences, but this experiment does not separately quantify that variance or guarantee improved RMSE. Policy-selection simulations are computational and do not consume the physical evaluation budget. Counts report evaluation draws separately from inner random uniforms. This simulation makes no physical ER=EPR claim.</p><script src="../foam009/causal-cones.js"></script><script>function qualify(F){
+const C=Math.cos(F.DT),S=Math.sin(F.DT),TAU=2*Math.PI,rows=[];let checks=0,draws=0,trials=0,residual=0,innerDraws=0,seed=20261216>>>0;
+function ok(v){if(!v)throw Error('FOAM-047 assertion failed');checks++}
+function near(x,y){const e=Math.abs(x-y);residual=Math.max(residual,e);ok(e<1e-10)}
+function rnd(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return(seed>>>0)/4294967296}
+const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t));
+function obs(mode,state,pivot,nodes,angle){
+ const out=[];for(const ref of [0,Math.PI/2]){
+ const re=new Float64Array(state.re),im=new Float64Array(state.im),theta=angle+ref,x=re[pivot],y=im[pivot];
+ re[pivot]=x*Math.cos(theta)-y*Math.sin(theta);im[pivot]=x*Math.sin(theta)+y*Math.cos(theta);
+ for(let t=8;t<10;t++){
+ for(let layer=0;layer<4;layer++)for(const [a,b] of F.matching(mode,layer,t,.55,731,8).pairs){
+ const ar=re[a],ai=im[a],br=re[b],bi=im[b];re[a]=C*ar+S*bi;im[a]=C*ai-S*br;re[b]=C*br+S*ai;im[b]=C*bi-S*ar}
+ const p=nodes.map(i=>re[i]*re[i]+im[i]*im[i]);const rest=1-p.reduce((s,v)=>s+v,0);ok(rest>=-1e-10);out.push([...p,Math.max(0,rest)])}}return out}
+function sample(p,n){near(p.reduce((s,v)=>s+v,0),1);const cdf=[],counts=new Int32Array(p.length);let sum=0;for(const v of p){ok(v>=0);sum+=v;cdf.push(sum)}
+ for(let i=0;i<n;i++){const u=rnd();let lo=0,hi=p.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(u<cdf[mid])hi=mid;else lo=mid+1}counts[lo]++;draws++}
+ ok(counts.reduce((s,v)=>s+v,0)===n);return Array.from(counts)}
+function ll(count,coef,theta){let sum=0,c=Math.cos(theta),s=Math.sin(theta);for(let i=0;i<100;i++){if(!count[i])continue;const p=coef[i][0]+coef[i][1]*c+coef[i][2]*s;if(p<=0)return -Infinity;sum+=count[i]*Math.log(p)}return sum}
+function ml(count,coef){const step=TAU/96;let best=-Infinity,j=0;for(let k=0;k<96;k++){const v=ll(count,coef,k*step);if(v>best){best=v;j=k}}
+ let left=(j-1)*step,right=(j+1)*step,x=right-.61803398875*(right-left),y=left+.61803398875*(right-left),fx=ll(count,coef,x),fy=ll(count,coef,y);
+ for(let k=0;k<36;k++){if(fx<fy){left=x;x=y;fx=fy;y=left+.61803398875*(right-left);fy=ll(count,coef,y)}else{right=y;y=x;fy=fx;x=right-.61803398875*(right-left);fx=ll(count,coef,x)}}
+ return ((left+right)/2%TAU+TAU)%TAU}
+function fisher(coef,theta,setting){const c=Math.cos(theta),s=Math.sin(theta);let sum=0;for(let snap=2*setting;snap<2*setting+2;snap++)for(let k=0;k<25;k++){const a=coef[snap*25+k],p=a[0]+a[1]*c+a[2]*s,dp=-a[1]*s+a[2]*c;if(p>1e-14)sum+=dp*dp/p;else ok(Math.abs(dp)<1e-8)}return sum}
+function posterior(count,coef,n){const phase=Array.from({length:n},(_,k)=>TAU*(k+.5)/n),score=phase.map(t=>ll(count,coef,t)),high=Math.max(...score),unnorm=score.map(v=>Math.exp(v-high)),total=unnorm.reduce((a,b)=>a+b,0),weight=unnorm.map(v=>v/total);ok(total>0);near(weight.reduce((a,b)=>a+b,0),1);return {phase,score,weight}}
+
+function allocation(N,share){const remaining=N-400,setting0=Math.round(remaining*share/2),setting1=remaining/2-setting0;const n=[setting0,setting0,setting1,setting1];ok(n.reduce((a,b)=>a+b,0)===remaining);ok(n.every(x=>x>=0));return n}
+
+function choosePosterior(p){let u=rnd(),k=0;while(k<47&&u>p.weight[k]){u-=p.weight[k];k++}return p.phase[k]}
+function categoricalCDF(probs){let sum=0;const cdf=[];for(const p of probs){ok(p>=-1e-12);sum+=Math.max(0,p);cdf.push(sum)}near(sum,1);return cdf}
+function drawUsing(cdf,u){let lo=0,hi=cdf.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(u<cdf[mid])hi=mid;else lo=mid+1}return lo}
+function chooseDecision(pilot,coef,N,common){
+const choices=[.5,.55,.45,.7,.3],grid=posterior(pilot,coef,48),loss=choices.map(()=>0),particles=common?3:2,reps=common?2:2;
+for(let j=0;j<particles;j++){const theta=choosePosterior(grid),probs=Array.from({length:4},(_,snap)=>Array.from({length:25},(_,i)=>{const c=coef[25*snap+i];return c[0]+c[1]*Math.cos(theta)+c[2]*Math.sin(theta)})),cdfs=probs.map(categoricalCDF),allocs=choices.map(share=>allocation(N,share));
+for(let r=0;r<reps;r++){let shared=null;
+if(common){shared=cdfs.map((_,snapshot)=>{const maximum=Math.max(...allocs.map(x=>x[snapshot]));const u=new Float64Array(maximum);for(let i=0;i<maximum;i++){u[i]=rnd();innerDraws++}return u})}
+for(let a=0;a<choices.length;a++){const more=[];
+for(let snap=0;snap<4;snap++){const count=new Int32Array(25),length=allocs[a][snap],cdf=cdfs[snap];
+for(let i=0;i<length;i++){const u=common?shared[snap][i]:rnd();if(!common)innerDraws++;count[drawUsing(cdf,u)]++}
+more.push(...count)}
+const count=pilot.map((v,i)=>v+more[i]);ok(count.reduce((x,y)=>x+y,0)===N);const err=wrap(ml(count,coef)-theta);loss[a]+=err*err/(particles*reps)}
+}}
+let index=0;for(let i=1;i<loss.length;i++)if(loss[i]<loss[index])index=i;return {index,share:choices[index],risk:loss};
+}
+for(const mode of F.MODES){
+const exp=new F.Experiment({rate:.55,seed:731,interval:8,cutoff:8});exp.step(8);const d=exp.density(mode),rank=Array.from({length:F.N},(_,i)=>i).sort((a,b)=>d[b]-d[a]),pivot=rank[1],nodes=rank.slice(0,24),tmp=[0,Math.PI/2,Math.PI,3*Math.PI/2].map(phi=>obs(mode,exp.states[mode],pivot,nodes,phi));
+const coef=Array.from({length:100},(_,i)=>{const sn=Math.floor(i/25),k=i%25,a=tmp[0][sn][k],b=tmp[1][sn][k],c=tmp[2][sn][k],z=tmp[3][sn][k];near((a+c)/2,(b+z)/2);return[(a+c)/2,(a-c)/2,(b-z)/2]});
+const reports=[];for(const N of [2000,8000]){
+const record={shots:N,trials:0,equalSq:0,indSq:0,crnSq:0,equalMax:0,indMax:0,crnMax:0,crnWins:0,indWins:0,agreement:0,indSelections:[0,0,0,0,0],crnSelections:[0,0,0,0,0],populations:[]};
+for(let population=0;population<2;population++){seed=(20261216+(population+1)*300007+N+F.MODES.indexOf(mode)*6947)>>>0;let pn=0,eq2=0,ind2=0,crn2=0;
+for(let k=0;k<4;k++){const theta=TAU*(k+(population?.73:.31))/4,prob=obs(mode,exp.states[mode],pivot,nodes,theta);
+for(let rep=0;rep<3;rep++){
+const pilot=prob.flatMap(p=>sample(p,100)),ind=chooseDecision(pilot,coef,N,false),crn=chooseDecision(pilot,coef,N,true);
+if(ind.index===crn.index)record.agreement++;record.indSelections[ind.index]++;record.crnSelections[crn.index]++;
+function finish(choice){const alloc=allocation(N,choice.share),more=prob.flatMap((p,i)=>sample(p,alloc[i])),counts=pilot.map((v,i)=>v+more[i]);ok(counts.reduce((x,y)=>x+y,0)===N);return Math.abs(wrap(ml(counts,coef)-theta))}
+const ei=finish(ind),ec=finish(crn),equalCounts=prob.flatMap(p=>sample(p,N/4));ok(equalCounts.reduce((x,y)=>x+y,0)===N);
+const ee=Math.abs(wrap(ml(equalCounts,coef)-theta));ok(ee<=Math.PI&&ei<=Math.PI&&ec<=Math.PI);
+record.equalSq+=ee*ee;record.indSq+=ei*ei;record.crnSq+=ec*ec;eq2+=ee*ee;ind2+=ei*ei;crn2+=ec*ec;
+record.equalMax=Math.max(record.equalMax,ee);record.indMax=Math.max(record.indMax,ei);record.crnMax=Math.max(record.crnMax,ec);
+if(ec<ee)record.crnWins++;if(ei<ee)record.indWins++;
+pn++;record.trials++;trials++;
+}}
+record.populations.push({name:population?'shifted':'original',trials:pn,equalRMSE:Math.sqrt(eq2/pn),independentRMSE:Math.sqrt(ind2/pn),crnRMSE:Math.sqrt(crn2/pn)})}
+reports.push({shots:N,trials:record.trials,equalRMSE:Math.sqrt(record.equalSq/record.trials),independentRMSE:Math.sqrt(record.indSq/record.trials),crnRMSE:Math.sqrt(record.crnSq/record.trials),equalWorst:record.equalMax,independentWorst:record.indMax,crnWorst:record.crnMax,agreement:record.agreement,indSelections:record.indSelections,crnSelections:record.crnSelections,crnWins:record.crnWins,indWins:record.indWins,populations:record.populations});
+}
+rows.push({mode,pivot,reports});
+}
+ok(trials===144);return {checks,draws,innerDraws,trials,maxResidual:residual,rows,crnParticles:3,crnReplicates:2,independentParticles:2,independentReplicates:2,candidateShares:[.5,.55,.45,.7,.3]}
+}
+const result=qualify(FoamCausality);function draw(){const x=result.rows.find(r=>r.mode===document.getElementById('mode').value);document.getElementById('out').textContent=x.reports.map(r=>'TOTAL SHOTS '+r.shots+' · TRIALS '+r.trials+'\nEQUAL RMSE '+r.equalRMSE.toFixed(7)+'\nINDEPENDENT-SELECTOR RMSE '+r.independentRMSE.toFixed(7)+'\nCRN-SELECTOR RMSE '+r.crnRMSE.toFixed(7)+'\nCRN vs EQUAL WINS '+r.crnWins+'/'+r.trials+' · SELECTOR AGREEMENT '+r.agreement+'/'+r.trials+'\nCRN CHOICES '+JSON.stringify(r.crnSelections)+'\nINDEPENDENT CHOICES '+JSON.stringify(r.indSelections)).join('\n\n')+'\n\nASSERTIONS '+result.checks+' · HELD-OUT SHOTS '+result.draws+' · INNER RANDOM UNIFORMS '+result.innerDraws+' · MAX RESIDUAL '+result.maxResidual}document.getElementById('mode').onchange=draw;draw();</script></html>
