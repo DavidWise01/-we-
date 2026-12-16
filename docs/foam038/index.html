@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-038 | Finite-shot phase tomography</title><style>body{background:#101610;color:#aaffaa;font:15px ui-monospace,monospace;padding:clamp(1rem,4vw,3rem);max-width:1050px;margin:auto}select{background:#18251b;color:#aaffaa;border:1px solid #47794f;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>FOAM-038 · Finite-shot quantum phase estimation</h1><p>11 off-grid phases, 3 shot budgets, 3 repetitions, 3 network modes, two reference settings and two future snapshots per setting. Each 25-outcome multinomial distribution comprises the top 24 observed sites plus the complementary outcome. All measurements are independent and shot counts are exact.</p><label>Network <select id="mode"><option>fixed</option><option>local</option><option>shortcut</option></select></label><pre id="out"></pre><p>Seeded deterministic pseudorandom categorical sampling qualifies implementation reproducibility; single realized sample errors do not establish statistical confidence intervals. The Fisher-information benchmark is the asymptotic local CR bound for unbiased estimators with four independently sampled snapshots. No gravitational interpretation.</p><script src="../foam009/causal-cones.js"></script><script>
+function qualify(F){
+ const C=Math.cos(F.DT),S=Math.sin(F.DT),angles=Array.from({length:11},(_,k)=>2*Math.PI*(k+.37)/11),budgets=[500,2000,10000],repeats=3,rows=[];
+ let checks=0,maxResidual=0,experiments=0,draws=0;
+ function assert(v){if(!v)throw Error('FOAM-038 assertion');checks++}
+ function check(a,b){const e=Math.abs(a-b);maxResidual=Math.max(maxResidual,e);assert(e<1e-10)}
+ let seed=20261216>>>0;function random(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296}
+ const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+ function feature(mode,state,pivot,nodes,theta){
+  const features=[],snapshots=[];
+  for(const ref of [0,Math.PI/2]){
+   const re=new Float64Array(state.re),im=new Float64Array(state.im),ang=theta+ref,ar=re[pivot],ai=im[pivot];
+   re[pivot]=ar*Math.cos(ang)-ai*Math.sin(ang);im[pivot]=ar*Math.sin(ang)+ai*Math.cos(ang);
+   for(let t=8;t<10;t++){
+    for(let k=0;k<4;k++)for(const [a,b] of F.matching(mode,k,t,.55,731,8).pairs){
+     const x=re[a],y=im[a],u=re[b],v=im[b];
+     re[a]=C*x+S*v;im[a]=C*y-S*u;re[b]=C*u+S*y;im[b]=C*v-S*x;
+    }
+    const p=nodes.map(i=>re[i]*re[i]+im[i]*im[i]);let other=1-p.reduce((s,v)=>s+v,0);
+    if(other<0&&other>-1e-12)other=0;
+    assert(other>=0);
+    const full=[...p,other];check(full.reduce((s,v)=>s+v,0),1);snapshots.push(full);features.push(...p);
+   }
+  }
+  return {features,snapshots};
+ }
+ function draw(p,N){
+  const cumulative=[],count=new Int32Array(p.length);let z=0;for(const v of p){assert(v>=0);z+=v;cumulative.push(z)}
+  check(z,1);for(let j=0;j<N;j++){const u=random();let lo=0,hi=cumulative.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(u<cumulative[mid])hi=mid;else lo=mid+1}count[lo]++;draws++}
+  assert(count.reduce((s,v)=>s+v,0)===N);return Array.from(count,v=>v/N);
+ }
+ for(const mode of F.MODES){
+  const e=new F.Experiment({rate:.55,seed:731,interval:8,cutoff:8});e.step(8);
+  const d=e.density(mode),rank=Array.from({length:F.N},(_,i)=>i).sort((i,j)=>d[j]-d[i]),pivot=rank[1],nodes=rank.slice(0,24);
+  const tm=[0,Math.PI/2,Math.PI,3*Math.PI/2].map(v=>feature(mode,e.states[mode],pivot,nodes,v).features);
+  const mid=tm[0].map((_,i)=>(tm[0][i]+tm[2][i])/2),bc=tm[0].map((v,i)=>(v-tm[2][i])/2),bs=tm[1].map((v,i)=>(v-tm[3][i])/2);
+  const g11=bc.reduce((s,v)=>s+v*v,0),g22=bs.reduce((s,v)=>s+v*v,0),g12=bc.reduce((s,v,i)=>s+v*bs[i],0),det=g11*g22-g12*g12;assert(det>1e-12);
+  for(let i=0;i<mid.length;i++)check(mid[i],(tm[1][i]+tm[3][i])/2);
+  const errors=budgets.map(N=>({shots:N,sumSq:0,sumAbs:0,max:0,count:0,fisherSum:0}));
+  for(const theta of angles){
+   const expected=feature(mode,e.states[mode],pivot,nodes,theta);
+   const deriv=expected.features.map((_,i)=>-bc[i]*Math.sin(theta)+bs[i]*Math.cos(theta));
+   let fisher=0;
+   for(let snap=0;snap<4;snap++){
+    let derivOther=0;for(let k=0;k<24;k++){
+     const idx=snap*24+k,p=expected.features[idx],dp=deriv[idx];derivOther-=dp;
+     if(p>1e-16)fisher+=dp*dp/p;
+     else assert(Math.abs(dp)<1e-8);
+    }
+    const rest=expected.snapshots[snap][24];if(rest>1e-16)fisher+=derivOther*derivOther/rest;
+    else assert(Math.abs(derivOther)<1e-8);
+   }
+   assert(fisher>1e-10);
+   const perfect1=expected.features.reduce((s,v,i)=>s+bc[i]*(v-mid[i]),0),perfect2=expected.features.reduce((s,v,i)=>s+bs[i]*(v-mid[i]),0);
+   const idealCos=(perfect1*g22-perfect2*g12)/det,idealSin=(perfect2*g11-perfect1*g12)/det;assert(Math.abs(wrap(Math.atan2(idealSin,idealCos)-theta))<1e-10);
+   for(const out of errors)for(let rep=0;rep<repeats;rep++){
+    const frequencies=[];for(const snap of expected.snapshots)frequencies.push(...draw(snap,out.shots).slice(0,24));
+    const z1=frequencies.reduce((s,v,i)=>s+bc[i]*(v-mid[i]),0),z2=frequencies.reduce((s,v,i)=>s+bs[i]*(v-mid[i]),0),
+      xc=(z1*g22-z2*g12)/det,xs=(z2*g11-z1*g12)/det,estimated=Math.atan2(xs,xc),error=Math.abs(wrap(estimated-theta));
+    assert(Number.isFinite(error)&&error<=Math.PI);
+    out.sumSq+=error*error;out.sumAbs+=error;out.max=Math.max(out.max,error);out.count++;out.fisherSum+=fisher;experiments++;
+   }
+  }
+  rows.push({mode,pivot,phaseCount:angles.length,measurementSites:nodes.length,records:errors.map(x=>({shots:x.shots,rmse:Math.sqrt(x.sumSq/x.count),mae:x.sumAbs/x.count,maxError:x.max,count:x.count,meanFisher:x.fisherSum/x.count,meanCramerRaoStd:Math.sqrt(1/(x.shots*(x.fisherSum/x.count)))}))});
+ }
+ assert(experiments===3*11*3*3);return {checks,maxResidual,experiments,draws,rows};
+}
+
+const result=qualify(FoamCausality);function draw(){const r=result.rows.find(x=>x.mode===document.getElementById('mode').value);document.getElementById('out').textContent='PIVOT '+r.pivot+'\nSELECTED SITES '+r.measurementSites+'\nPHASES '+r.phaseCount+'\n\nSHOTS PER SNAPSHOT   RMS ERROR (RAD)     MEAN ABS ERROR     MAX ERROR     CR STD BENCHMARK\n'+r.records.map(x=>[x.shots,x.rmse,x.mae,x.maxError,x.meanCramerRaoStd].map(v=>Number(v).toExponential(7).padStart(19)).join(' ')).join('\n')+'\n\nTRIALS '+result.experiments+' · CATEGORICAL DRAWS '+result.draws+' · ASSERTIONS '+result.checks+' · MAX RESIDUAL '+result.maxResidual}document.getElementById('mode').onchange=draw;draw();</script></html>
