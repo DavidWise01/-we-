@@ -1,0 +1,60 @@
+{
+  "generation": "FOAM-068",
+  "model": "synthetic IID ternary paired differences in {-1,0,1}",
+  "method": "Hoeffding and empirical-Bernstein confidence sequence intersection; fixed alpha split",
+  "depth": 8,
+  "cases": 24,
+  "assertions_passed": 20091,
+  "failed_assertions": 0,
+  "alpha_levels": [
+    "1/5",
+    "1/10",
+    "1/20"
+  ],
+  "splits": [
+    "1/2",
+    "1/4"
+  ],
+  "distributions": [
+    "constant-negative",
+    "mostly-negative",
+    "symmetric",
+    "positive-biased"
+  ],
+  "examples": [
+    {
+      "history": "constant-negative",
+      "n": 400,
+      "Hoeffding_radius": 0.2860721290958666,
+      "Bernstein_radius": 0.19953917882629682,
+      "hybrid_interval": [
+        -1,
+        -0.8004608211737032
+      ],
+      "hybrid_width": 0.1995391788262968
+    },
+    {
+      "history": "mostly-negative",
+      "n": 400,
+      "Hoeffding_radius": 0.2860721290958666,
+      "Bernstein_radius": 0.27032582635458624,
+      "hybrid_interval": [
+        -1,
+        -0.6671741736454138
+      ],
+      "hybrid_width": 0.33282582635458624
+    },
+    {
+      "history": "alternating",
+      "n": 400,
+      "Hoeffding_radius": 0.2860721290958666,
+      "Bernstein_radius": 0.49197171963794417,
+      "hybrid_interval": [
+        -0.2860721290958666,
+        0.2860721290958666
+      ],
+      "hybrid_width": 0.5721442581917332
+    }
+  ],
+  "scope": "Exact rational branching probabilities, floating-point concentration radii, synthetic IID only. Running the full foam068.py produces case-level results."
+}
