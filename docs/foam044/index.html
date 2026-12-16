@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-044 | Posterior risk allocation</title><style>body{background:#101610;color:#aaffaa;font:15px ui-monospace,monospace;padding:clamp(1rem,4vw,3rem);max-width:1070px;margin:auto}select{background:#18251b;color:#aaffaa;border:1px solid #47794f;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>FOAM-044 · Posterior-risk measurement allocation</h1><p>Five policies at equal shot budgets: equal allocation, 55% conservative, 70% aggressive, maximin-Fisher heuristic, and likelihood-weighted posterior risk. For the fifth policy, a circular 48-point uniform-prior phase grid is reweighted by exact pilot multinomial likelihood; candidate allocations minimize posterior expected inverse Fisher information. Pilot uses 100 shots per snapshot, four snapshots, and is included in the total-shot budget.</p><label>Network <select id="mode"><option>fixed</option><option>local</option><option>shortcut</option></select></label><pre id="out"></pre><p>Important: posterior expected inverse Fisher information is a local asymptotic loss surrogate, NOT exact expected finite-shot squared phase error. The uniform prior is a modeling choice, and its coverage has not been independently calibrated. All policies are evaluated on independent later multinomial samples; wins and losses are retained. Original FOAM-009 engine unchanged.</p><script src="../foam009/causal-cones.js"></script><script>function qualify(F){
+const C=Math.cos(F.DT),S=Math.sin(F.DT),angles=Array.from({length:9},(_,k)=>2*Math.PI*(k+.31)/9),budgets=[2000,8000],repeats=5,rows=[];let checks=0,draws=0,experiments=0,adaptiveWins=0,equalWins=0,maxResidual=0;const TAU=2*Math.PI;
+function assert(x){if(!x)throw Error('FOAM-044 qualification failed');checks++}
+function close(a,b){const e=Math.abs(a-b);maxResidual=Math.max(e,maxResidual);assert(e<1e-10)}
+const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));let seed=20261216>>>0;function rnd(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296}
+function observations(mode,state,pivot,nodes,theta){let snapshots=[];for(const ref of [0,Math.PI/2]){const re=new Float64Array(state.re),im=new Float64Array(state.im),p=theta+ref,x=re[pivot],y=im[pivot];re[pivot]=x*Math.cos(p)-y*Math.sin(p);im[pivot]=x*Math.sin(p)+y*Math.cos(p);for(let t=8;t<10;t++){for(let layer=0;layer<4;layer++)for(const [a,b] of F.matching(mode,layer,t,.55,731,8).pairs){const ar=re[a],ai=im[a],br=re[b],bi=im[b];re[a]=C*ar+S*bi;im[a]=C*ai-S*br;re[b]=C*br+S*ai;im[b]=C*bi-S*ar}const p=nodes.map(i=>re[i]*re[i]+im[i]*im[i]);const other=1-p.reduce((s,v)=>s+v,0);assert(other>=-1e-10);snapshots.push([...p,Math.max(0,other)])}}return snapshots}
+function sample(p,n){close(p.reduce((s,v)=>s+v,0),1);const cum=[],counts=new Int32Array(p.length);let total=0;for(const v of p){assert(v>=0);total+=v;cum.push(total)}for(let i=0;i<n;i++){const u=rnd();let lo=0,hi=p.length-1;while(lo<hi){const m=(lo+hi)>>1;if(u<cum[m])hi=m;else lo=m+1}counts[lo]++;draws++}assert(counts.reduce((s,v)=>s+v,0)===n);return counts}
+function ll(counts,coeff,theta){const c=Math.cos(theta),s=Math.sin(theta);let v=0;for(let i=0;i<counts.length;i++){if(!counts[i])continue;const p=coeff[i][0]+coeff[i][1]*c+coeff[i][2]*s;if(!(p>0))return -Infinity;v+=counts[i]*Math.log(p)}return v}
+function ml(counts,coeff){const K=96,step=TAU/K;let v=-Infinity,j=0;for(let i=0;i<K;i++){const x=ll(counts,coeff,i*step);if(x>v){v=x;j=i}}let left=(j-1)*step,right=(j+1)*step,x=right-.61803398875*(right-left),y=left+.61803398875*(right-left),fx=ll(counts,coeff,x),fy=ll(counts,coeff,y);for(let z=0;z<36;z++){if(fx<fy){left=x;x=y;fx=fy;y=left+.61803398875*(right-left);fy=ll(counts,coeff,y)}else{right=y;y=x;fy=fx;x=right-.61803398875*(right-left);fx=ll(counts,coeff,x)}}return ((left+right)/2%TAU+TAU)%TAU}
+function fisher(coeff,theta,setting){const c=Math.cos(theta),s=Math.sin(theta);let sum=0;for(let snapshot=setting*2;snapshot<setting*2+2;snapshot++)for(let k=0;k<25;k++){const q=coeff[snapshot*25+k],p=q[0]+q[1]*c+q[2]*s,dp=-q[1]*s+q[2]*c;if(p>1e-14)sum+=dp*dp/p;else assert(Math.abs(dp)<1e-8)}return sum}
+for(const mode of F.MODES){const e=new F.Experiment({rate:.55,seed:731,interval:8,cutoff:8});e.step(8);const density=e.density(mode),rank=Array.from({length:F.N},(_,i)=>i).sort((a,b)=>density[b]-density[a]),pivot=rank[1],nodes=rank.slice(0,24);
+const templates=[0,Math.PI/2,Math.PI,3*Math.PI/2].map(t=>observations(mode,e.states[mode],pivot,nodes,t));
+const coeff=Array.from({length:100},(_,i)=>{const s=Math.floor(i/25),k=i%25,a=templates[0][s][k],b=templates[1][s][k],c=templates[2][s][k],d=templates[3][s][k];close((a+c)/2,(b+d)/2);return [(a+c)/2,(a-c)/2,(b-d)/2]});
+
+const reports=budgets.map(budget=>({budget,policies:[{id:'equal',fraction:.5},{id:'conservative',fraction:.55},{id:'aggressive',fraction:.7},{id:'robust',fraction:null},{id:'posterior',fraction:null}].map(p=>({...p,count:0,err2:0,abs:0,max:0,wins:0,setting0:0,selected:{equal:0,conservative:0,aggressive:0}}))}));
+for(const theta of angles){const probabilities=observations(mode,e.states[mode],pivot,nodes,theta);
+for(const report of reports)for(let rep=0;rep<repeats;rep++){
+ const pilot=100,total=report.budget,remaining=total-4*pilot;assert(remaining>0);
+ const pilotData=probabilities.flatMap(p=>Array.from(sample(p,pilot))),pilotTheta=ml(pilotData,coeff);
+ const info0=fisher(coeff,pilotTheta,0),info1=fisher(coeff,pilotTheta,1),best=info0>=info1?0:1;assert(info0>0&&info1>0);
+ const errors=[];
+ for(const policy of report.policies){
+  let counts,allocated0;
+  if(policy.id==='equal'){
+   counts=probabilities.flatMap(p=>Array.from(sample(p,total/4)));allocated0=total/2;
+  }else{
+   let fraction=policy.fraction,direction=best;
+   if(policy.id==='posterior'){
+    const phaseGrid=Array.from({length:48},(_,k)=>TAU*(k+.5)/48);
+    const logWeights=phaseGrid.map(phi=>ll(pilotData,coeff,phi)),maxLog=Math.max(...logWeights),
+      weights=logWeights.map(v=>Math.exp(v-maxLog)),normalizer=weights.reduce((a,b)=>a+b,0);
+    assert(normalizer>0);
+    let lowestRisk=Infinity;
+    for(const candidate of [.5,.55,.7])for(const orientation of [0,1]){
+      let score=0;
+      for(let k=0;k<phaseGrid.length;k++){
+        const i0=fisher(coeff,phaseGrid[k],0),i1=fisher(coeff,phaseGrid[k],1);
+        const share0=orientation===0?candidate:1-candidate,share1=1-share0,
+          totalInfo=(2*pilot+remaining*share0)*i0+(2*pilot+remaining*share1)*i1;
+        assert(totalInfo>0);
+        score+=weights[k]/totalInfo;
+      }
+      score/=normalizer;
+      if(score<lowestRisk){lowestRisk=score;fraction=candidate;direction=orientation}
+    }
+    const key=fraction===.5?'equal':fraction===.55?'conservative':'aggressive';policy.selected[key]++;
+   }
+   if(policy.id==='robust'){
+    const uncertainty=Math.min(Math.PI,1.96/Math.sqrt(pilot*(info0+info1)));
+    let bestScore=-Infinity;
+    for(const candidate of [.5,.55,.7])for(const orientation of [0,1]){
+     const hi=candidate,lo=1-candidate,weights=orientation===0?[hi,lo]:[lo,hi];
+     const score=Math.min(...[-1,-.5,0,.5,1].map(offset=>{
+      const phi=pilotTheta+offset*uncertainty;
+      return (2*pilot+remaining*weights[0])*fisher(coeff,phi,0)+(2*pilot+remaining*weights[1])*fisher(coeff,phi,1)
+     }));
+     if(score>bestScore){bestScore=score;fraction=candidate;direction=orientation}
+    }
+    const key=fraction===.5?'equal':fraction===.55?'conservative':'aggressive';policy.selected[key]++;
+   }
+   const high=Math.round(fraction*remaining/2),low=remaining/2-high;
+   const allocations=direction===0?[high,high,low,low]:[low,low,high,high];
+   assert(allocations.every(v=>v>=0));assert(allocations.reduce((s,v)=>s+v,0)===remaining);
+   counts=probabilities.flatMap((p,i)=>{const more=sample(p,allocations[i]);return Array.from(pilotData.slice(i*25,(i+1)*25),(v,k)=>v+more[k])});
+   allocated0=2*pilot+2*allocations[0];
+  }
+  assert(counts.reduce((s,v)=>s+v,0)===total);
+  const est=ml(counts,coeff),err=Math.abs(wrap(est-theta));assert(Number.isFinite(err)&&err<=Math.PI);
+  policy.count++;policy.err2+=err*err;policy.abs+=err;policy.max=Math.max(policy.max,err);policy.setting0+=allocated0;
+  errors.push(err);
+ }
+ const bestError=Math.min(...errors);for(let i=0;i<5;i++)if(errors[i]===bestError)report.policies[i].wins++;
+ report.trials=(report.trials||0)+1;experiments++;
+}}
+rows.push({mode,pivot,records:reports.map(r=>({budget:r.budget,trials:r.trials,policies:r.policies.map(p=>({policy:p.id,fraction:p.fraction,rmse:Math.sqrt(p.err2/p.count),mae:p.abs/p.count,maxError:p.max,bestTrialWins:p.wins,meanSetting0:p.setting0/p.count,selected:p.selected}))}))})}
+assert(experiments===270);
+const totals={};for(const row of rows)for(const rec of row.records)for(const pol of rec.policies){totals[pol.policy]??={wins:0,rmseBetterThanEqual:0};totals[pol.policy].wins+=pol.bestTrialWins;if(pol.policy!=='equal'&&pol.rmse<rec.policies[0].rmse)totals[pol.policy].rmseBetterThanEqual++}
+return {checks,maxResidual,draws,experiments,totals,rows}
+}
+
+
+const result=qualify(FoamCausality);function draw(){const r=result.rows.find(x=>x.mode===document.getElementById('mode').value);document.getElementById('out').textContent=r.records.map(g=>'SHOT BUDGET '+g.budget+'\nPOLICY             RMSE(rad)        MAE(rad)      WORST ERROR      BEST TRIALS\n'+g.policies.map(p=>[p.policy,p.rmse.toFixed(7),p.mae.toFixed(7),p.maxError.toFixed(7),p.bestTrialWins].map(v=>String(v).padStart(18)).join(' ')).join('\n')+'\nPOSTERIOR CHOICES '+JSON.stringify(g.policies.find(p=>p.policy==='posterior').selected)).join('\n\n')+'\n\nASSERTIONS '+result.checks+' · TRIALS '+result.experiments+' · DRAWS '+result.draws+' · MAX RESIDUAL '+result.maxResidual}document.getElementById('mode').onchange=draw;draw();</script></html>
