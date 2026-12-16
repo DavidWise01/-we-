@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-045 | Posterior calibration</title><style>body{background:#101610;color:#aaffaa;font:15px ui-monospace,monospace;padding:clamp(1rem,4vw,3rem);max-width:1060px;margin:auto}select{background:#18251b;color:#aaffaa;border:1px solid #47794f;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>FOAM-045 · Posterior calibration and shifted-population risk</h1><p>Three networks, two total-shot budgets, 9 phases × 4 trials in two independently seeded phase populations; 432 trials, original and shifted phase grids. The pilot uses 400 shots per trial; the fifth-policy posterior decision is selected from uniform-prior 48-phase-grid inverse-Fisher-risk minimization. Report posterior 95% HPD-grid density membership based on 192 phase bins using full adaptive counts. Each snapshot has 24 site outcomes and one complement.</p><label>Network <select id="mode"><option>fixed</option><option>local</option><option>shortcut</option></select></label><pre id="out"></pre><p>Important: 95% HPD credibility is Bayesian under the chosen prior and discretization. Empirical finite-census coverage need not be exactly 95%. The reported coverage includes grid threshold approximation and is not a hardware confidence guarantee. Posterior policy underperforms equal allocation in two of six mode-budget comparisons. Keep all misses and negative trials.</p><script src="../foam009/causal-cones.js"></script><script>
+function qualify(F){
+const C=Math.cos(F.DT),S=Math.sin(F.DT),TAU=2*Math.PI,rows=[];let checks=0,draws=0,trials=0,residual=0,seed=20261216>>>0;
+function ok(v){if(!v)throw Error('FOAM-045 assertion failed');checks++}
+function near(x,y){const e=Math.abs(x-y);residual=Math.max(residual,e);ok(e<1e-10)}
+function rnd(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return(seed>>>0)/4294967296}
+const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t));
+function obs(mode,state,pivot,nodes,angle){
+ const out=[];for(const ref of [0,Math.PI/2]){
+ const re=new Float64Array(state.re),im=new Float64Array(state.im),theta=angle+ref,x=re[pivot],y=im[pivot];
+ re[pivot]=x*Math.cos(theta)-y*Math.sin(theta);im[pivot]=x*Math.sin(theta)+y*Math.cos(theta);
+ for(let t=8;t<10;t++){
+ for(let layer=0;layer<4;layer++)for(const [a,b] of F.matching(mode,layer,t,.55,731,8).pairs){
+ const ar=re[a],ai=im[a],br=re[b],bi=im[b];re[a]=C*ar+S*bi;im[a]=C*ai-S*br;re[b]=C*br+S*ai;im[b]=C*bi-S*ar}
+ const p=nodes.map(i=>re[i]*re[i]+im[i]*im[i]);const rest=1-p.reduce((s,v)=>s+v,0);ok(rest>=-1e-10);out.push([...p,Math.max(0,rest)])}}return out}
+function sample(p,n){near(p.reduce((s,v)=>s+v,0),1);const cdf=[],counts=new Int32Array(p.length);let sum=0;for(const v of p){ok(v>=0);sum+=v;cdf.push(sum)}
+ for(let i=0;i<n;i++){const u=rnd();let lo=0,hi=p.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(u<cdf[mid])hi=mid;else lo=mid+1}counts[lo]++;draws++}
+ ok(counts.reduce((s,v)=>s+v,0)===n);return Array.from(counts)}
+function ll(count,coef,theta){let sum=0,c=Math.cos(theta),s=Math.sin(theta);for(let i=0;i<100;i++){if(!count[i])continue;const p=coef[i][0]+coef[i][1]*c+coef[i][2]*s;if(p<=0)return -Infinity;sum+=count[i]*Math.log(p)}return sum}
+function ml(count,coef){const step=TAU/96;let best=-Infinity,j=0;for(let k=0;k<96;k++){const v=ll(count,coef,k*step);if(v>best){best=v;j=k}}
+ let left=(j-1)*step,right=(j+1)*step,x=right-.61803398875*(right-left),y=left+.61803398875*(right-left),fx=ll(count,coef,x),fy=ll(count,coef,y);
+ for(let k=0;k<36;k++){if(fx<fy){left=x;x=y;fx=fy;y=left+.61803398875*(right-left);fy=ll(count,coef,y)}else{right=y;y=x;fy=fx;x=right-.61803398875*(right-left);fx=ll(count,coef,x)}}
+ return ((left+right)/2%TAU+TAU)%TAU}
+function fisher(coef,theta,setting){const c=Math.cos(theta),s=Math.sin(theta);let sum=0;for(let snap=2*setting;snap<2*setting+2;snap++)for(let k=0;k<25;k++){const a=coef[snap*25+k],p=a[0]+a[1]*c+a[2]*s,dp=-a[1]*s+a[2]*c;if(p>1e-14)sum+=dp*dp/p;else ok(Math.abs(dp)<1e-8)}return sum}
+function posterior(count,coef,n){const phase=Array.from({length:n},(_,k)=>TAU*(k+.5)/n),score=phase.map(t=>ll(count,coef,t)),high=Math.max(...score),unnorm=score.map(v=>Math.exp(v-high)),total=unnorm.reduce((a,b)=>a+b,0),weight=unnorm.map(v=>v/total);ok(total>0);near(weight.reduce((a,b)=>a+b,0),1);return {phase,score,weight}}
+function covered(count,coef,theta){const p=posterior(count,coef,192),order=Array.from({length:192},(_,k)=>k).sort((a,b)=>p.weight[b]-p.weight[a]);let sum=0,cut=-Infinity;for(const k of order){sum+=p.weight[k];cut=p.score[k];if(sum>=.95)break}ok(sum>=.95&&sum<1);return ll(count,coef,theta)>=cut-1e-9}
+function decision(pilot,coef,N){const p=posterior(pilot,coef,48),remaining=N-400;let best=Infinity,choice=null;
+for(const fraction of [.5,.55,.7])for(const direction of [0,1]){
+const share=direction===0?fraction:1-fraction;let risk=0;for(let k=0;k<48;k++){const info=(200+remaining*share)*fisher(coef,p.phase[k],0)+(200+remaining*(1-share))*fisher(coef,p.phase[k],1);ok(info>0);risk+=p.weight[k]/info}
+if(risk<best){best=risk;choice={fraction,direction}}}ok(choice!==null);return choice}
+for(const mode of F.MODES){const exp=new F.Experiment({rate:.55,seed:731,interval:8,cutoff:8});exp.step(8);const d=exp.density(mode),rank=Array.from({length:F.N},(_,i)=>i).sort((i,j)=>d[j]-d[i]),pivot=rank[1],nodes=rank.slice(0,24);
+const tmp=[0,Math.PI/2,Math.PI,3*Math.PI/2].map(phi=>obs(mode,exp.states[mode],pivot,nodes,phi));
+const coef=Array.from({length:100},(_,i)=>{const s=Math.floor(i/25),k=i%25,a=tmp[0][s][k],b=tmp[1][s][k],c=tmp[2][s][k],z=tmp[3][s][k];near((a+c)/2,(b+z)/2);return[(a+c)/2,(a-c)/2,(b-z)/2]});
+const reports=[];for(const N of [2000,8000]){let n=0,pilotC=0,finalC=0,eqSq=0,postSq=0,wins=0,choices={equal:0,conservative:0,aggressive:0};const populations=[];
+for(const pop of [0,1]){let pn=0,pc=0,pe=0,pp=0;seed=(20261216+(pop+1)*100003+N+F.MODES.indexOf(mode)*3719)>>>0;
+for(let k=0;k<9;k++){const theta=TAU*(k+(pop?.73:.31))/9,prob=obs(mode,exp.states[mode],pivot,nodes,theta);for(let rep=0;rep<4;rep++){
+const pilot=prob.flatMap(s=>sample(s,100));if(covered(pilot,coef,theta))pilotC++;
+const choice=decision(pilot,coef,N),rest=N-400,hi=Math.round(choice.fraction*rest/2),lo=rest/2-hi,allocation=choice.direction===0?[hi,hi,lo,lo]:[lo,lo,hi,hi];ok(allocation.reduce((a,b)=>a+b,0)===rest);
+const more=prob.flatMap((s,i)=>sample(s,allocation[i])),adapt=pilot.map((v,i)=>v+more[i]),equal=prob.flatMap(s=>sample(s,N/4));ok(adapt.reduce((a,b)=>a+b,0)===N);ok(equal.reduce((a,b)=>a+b,0)===N);
+const aerr=Math.abs(wrap(ml(adapt,coef)-theta)),eerr=Math.abs(wrap(ml(equal,coef)-theta));ok(aerr<=Math.PI&&eerr<=Math.PI);
+const cover=covered(adapt,coef,theta);if(cover){finalC++;pc++}
+eqSq+=eerr**2;postSq+=aerr**2;pe+=eerr**2;pp+=aerr**2;if(aerr<eerr)wins++;
+choices[choice.fraction===.5?'equal':choice.fraction===.55?'conservative':'aggressive']++;pn++;n++;trials++;
+}}populations.push({name:pop?'shifted':'original',n:pn,coverage:pc/pn,equalRMSE:Math.sqrt(pe/pn),posteriorRMSE:Math.sqrt(pp/pn)})}
+reports.push({shots:N,n,pilotCoverage:pilotC/n,posteriorCoverage:finalC/n,misses:n-finalC,equalRMSE:Math.sqrt(eqSq/n),posteriorRMSE:Math.sqrt(postSq/n),wins,choices,populations})}
+rows.push({mode,pivot,reports})}ok(trials===432);return {checks,draws,trials,maxResidual:residual,rows}
+}
+
+const result=qualify(FoamCausality);function draw(){const r=result.rows.find(x=>x.mode===document.getElementById('mode').value);document.getElementById('out').textContent=r.reports.map(q=>'SHOT BUDGET '+q.shots+'\nTRIALS '+q.n+' · PILOT COVERAGE '+(100*q.pilotCoverage).toFixed(2)+'% · POSTERIOR COVERAGE '+(100*q.posteriorCoverage).toFixed(2)+'% · MISSES '+q.misses+'\nEQUAL RMSE '+q.equalRMSE.toFixed(7)+' · POSTERIOR RMSE '+q.posteriorRMSE.toFixed(7)+'\nPOSTERIOR ALLOCATION CHOICES '+JSON.stringify(q.choices)+'\n'+q.populations.map(p=>p.name+': coverage '+(100*p.coverage).toFixed(2)+'%, equal '+p.equalRMSE.toFixed(6)+', posterior '+p.posteriorRMSE.toFixed(6)).join('\n')).join('\n\n')+'\n\nASSERTIONS '+result.checks+' · TRIALS '+result.trials+' · DRAWS '+result.draws+' · MAX RESIDUAL '+result.maxResidual}document.getElementById('mode').onchange=draw;draw();</script></html>
