@@ -1,0 +1,38 @@
+{
+  "generation": "FOAM-070",
+  "model": "synthetic deterministic potential losses with adaptive randomized assignment",
+  "assertions_passed": 243895,
+  "failed_assertions": 0,
+  "grid_points": 999,
+  "loss_pairs": 121,
+  "exploration_floors": [
+    "1/10",
+    "1/5",
+    "3/10",
+    "2/5"
+  ],
+  "history_seeds": 9,
+  "history_depth": 4,
+  "examples": [
+    {
+      "a": "1/5",
+      "b": "4/5",
+      "eta": "1/10",
+      "pi_opt": "1/5",
+      "variance_equal": "1",
+      "variance_opt": "16/25",
+      "variance_reduction_fraction": "9/25"
+    },
+    {
+      "a": "4/5",
+      "b": "1/5",
+      "eta": "1/10",
+      "pi_opt": "4/5",
+      "variance_equal": "1",
+      "variance_opt": "16/25",
+      "variance_reduction_fraction": "9/25"
+    }
+  ],
+  "theorem": "pi_opt=clip(sqrt(E[L_A^2])/(sqrt(E[L_A^2])+sqrt(E[L_E^2])),eta,1-eta)",
+  "limitations": "Deterministic losses illustrate formula; non-deterministic potential losses require second moment estimation. Predictable pi and overlap required. No guarantee observed-data optimizer preserves finite-sample confidence power."
+}
