@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-039 | Likelihood tomography</title><style>body{background:#101610;color:#aaffaa;font:15px ui-monospace,monospace;padding:clamp(1rem,4vw,3rem);max-width:1050px;margin:auto}select{background:#18251b;color:#aaffaa;border:1px solid #47794f;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>FOAM-039 · Maximum-likelihood phase tomography</h1><p>Matched multinomial samples for ordinary least squares and maximum likelihood. Each trial uses two reference phases, two snapshots per setting, 24 selected lattice sites and one complement outcome. The likelihood includes all 25 categories. Global coarse search and golden-section refinement optimize a circular phase parameter.</p><label>Network <select id="mode"><option>fixed</option><option>local</option><option>shortcut</option></select></label><pre id="out"></pre><p>One seeded finite-shot census; maximum likelihood is not guaranteed to reduce realized angular error on every sample. No hardware measurement, arbitrary-state tomography, or gravitational claim.</p><script src="../foam009/causal-cones.js"></script><script>
+function qualify(F){
+ const C=Math.cos(F.DT),S=Math.sin(F.DT),angles=Array.from({length:11},(_,k)=>2*Math.PI*(k+.37)/11),budgets=[500,2000,10000],repeats=3,rows=[];let checks=0,maxResidual=0,experiments=0,draws=0,mlWins=0,lsWins=0;const twopi=2*Math.PI;
+ function assert(v){if(!v)throw Error('FOAM-039 assertion');checks++}
+ function check(a,b){const e=Math.abs(a-b);maxResidual=Math.max(maxResidual,e);assert(e<1e-10)}
+ const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+ let seed=20261216>>>0;function random(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return (seed>>>0)/4294967296}
+ function features(mode,state,pivot,nodes,theta){
+  const data=[];for(const ref of [0,Math.PI/2]){const re=new Float64Array(state.re),im=new Float64Array(state.im),ang=theta+ref,ar=re[pivot],ai=im[pivot];
+   re[pivot]=ar*Math.cos(ang)-ai*Math.sin(ang);im[pivot]=ar*Math.sin(ang)+ai*Math.cos(ang);
+   for(let t=8;t<10;t++){for(let k=0;k<4;k++)for(const [a,b] of F.matching(mode,k,t,.55,731,8).pairs){
+    const x=re[a],y=im[a],u=re[b],v=im[b];re[a]=C*x+S*v;im[a]=C*y-S*u;re[b]=C*u+S*y;im[b]=C*v-S*x}
+    const vals=nodes.map(i=>re[i]*re[i]+im[i]*im[i]),other=1-vals.reduce((s,v)=>s+v,0);assert(other>=-1e-12);data.push([...vals,Math.max(0,other)]);
+   }}return data;
+ }
+ function draw(probs,N){const cdf=[],counts=new Int32Array(probs.length);let total=0;for(const p of probs){assert(p>=0);total+=p;cdf.push(total)}check(total,1);
+  for(let i=0;i<N;i++){const u=random();let a=0,b=cdf.length-1;while(a<b){const m=(a+b)>>1;if(u<cdf[m])b=m;else a=m+1}counts[a]++;draws++}
+  assert(counts.reduce((s,v)=>s+v,0)===N);return counts;
+ }
+ function likelihood(data,coef,angle){const c=Math.cos(angle),s=Math.sin(angle);let out=0;for(let k=0;k<data.length;k++){const n=data[k];if(!n)continue;const p=coef[k][0]+coef[k][1]*c+coef[k][2]*s;if(p<=0)return -Infinity;out+=n*Math.log(p)}return out}
+ function maximize(data,coef){
+  const segments=128,delta=twopi/segments;let best=-Infinity,index=0;
+  for(let i=0;i<segments;i++){const v=likelihood(data,coef,i*delta);if(v>best){best=v;index=i}}
+  let left=(index-1)*delta,right=(index+1)*delta;const ratio=(Math.sqrt(5)-1)/2;
+  let x=right-ratio*(right-left),y=left+ratio*(right-left),fx=likelihood(data,coef,x),fy=likelihood(data,coef,y);
+  for(let step=0;step<44;step++){if(fx<fy){left=x;x=y;fx=fy;y=left+ratio*(right-left);fy=likelihood(data,coef,y)}else{right=y;y=x;fy=fx;x=right-ratio*(right-left);fx=likelihood(data,coef,x)}}
+  const theta=((left+right)/2%twopi+twopi)%twopi;return {theta,logL:likelihood(data,coef,theta),gridMax:best};
+ }
+ for(const mode of F.MODES){
+  const ex=new F.Experiment({rate:.55,seed:731,interval:8,cutoff:8});ex.step(8);
+  const d=ex.density(mode),rank=Array.from({length:F.N},(_,i)=>i).sort((a,b)=>d[b]-d[a]),pivot=rank[1],nodes=rank.slice(0,24);
+  const templates=[0,Math.PI/2,Math.PI,3*Math.PI/2].map(t=>features(mode,ex.states[mode],pivot,nodes,t));
+  const coeff=Array.from({length:100},(_,k)=>{const snap=Math.floor(k/25),out=k%25,a=templates[0][snap][out],b=templates[1][snap][out],c=templates[2][snap][out],e=templates[3][snap][out];check((a+c)/2,(b+e)/2);return [(a+c)/2,(a-c)/2,(b-e)/2]});
+  const subset=[];for(let k=0;k<100;k++)if(k%25!==24)subset.push(k);
+  const gg=subset.reduce((s,k)=>s+coeff[k][1]**2,0),hh=subset.reduce((s,k)=>s+coeff[k][2]**2,0),gh=subset.reduce((s,k)=>s+coeff[k][1]*coeff[k][2],0),det=gg*hh-gh*gh;assert(det>1e-12);
+  const budgetsOut=budgets.map(shots=>({shots,lsSq:0,mlSq:0,lsAbsolute:0,mlAbsolute:0,lsBetter:0,mlBetter:0,ties:0,count:0,largestLLGap:0}));
+  for(const theta of angles){
+   const expected=features(mode,ex.states[mode],pivot,nodes,theta);
+   for(let k=0;k<100;k++)check(expected[Math.floor(k/25)][k%25],coeff[k][0]+coeff[k][1]*Math.cos(theta)+coeff[k][2]*Math.sin(theta));
+   for(const report of budgetsOut)for(let rep=0;rep<repeats;rep++){
+    const counts=[];for(const snap of expected)counts.push(...draw(snap,report.shots));
+    const freq=counts.map(v=>v/report.shots);
+    let z1=0,z2=0;for(const k of subset){const v=freq[k]-coeff[k][0];z1+=coeff[k][1]*v;z2+=coeff[k][2]*v}
+    const u=(z1*hh-z2*gh)/det,v=(z2*gg-z1*gh)/det,ls=Math.atan2(v,u),ml=maximize(counts,coeff);
+    const lsLL=likelihood(counts,coeff,ls),mlLL=ml.logL,lsErr=Math.abs(wrap(ls-theta)),mlErr=Math.abs(wrap(ml.theta-theta));
+    assert(Number.isFinite(mlLL)&&Number.isFinite(lsLL));assert(mlLL>=lsLL-1e-5);assert(mlLL>=ml.gridMax-1e-5);
+    assert(lsErr<=Math.PI&&mlErr<=Math.PI);
+    report.lsSq+=lsErr*lsErr;report.mlSq+=mlErr*mlErr;report.lsAbsolute+=lsErr;report.mlAbsolute+=mlErr;report.largestLLGap=Math.max(report.largestLLGap,mlLL-lsLL);
+    if(mlErr+1e-9<lsErr){report.mlBetter++;mlWins++}else if(lsErr+1e-9<mlErr){report.lsBetter++;lsWins++}else report.ties++;
+    report.count++;experiments++;
+   }
+  }
+  rows.push({mode,pivot,measurementsPerRun:4,phaseCount:angles.length,records:budgetsOut.map(r=>({shots:r.shots,count:r.count,lsRMSE:Math.sqrt(r.lsSq/r.count),mlRMSE:Math.sqrt(r.mlSq/r.count),lsMAE:r.lsAbsolute/r.count,mlMAE:r.mlAbsolute/r.count,mlBetter:r.mlBetter,lsBetter:r.lsBetter,ties:r.ties,largestLLGap:r.largestLLGap}))});
+ }
+ assert(experiments===297);return {checks,maxResidual,experiments,draws,mlWins,lsWins,rows};
+}
+
+const result=qualify(FoamCausality);function draw(){const r=result.rows.find(x=>x.mode===document.getElementById('mode').value);document.getElementById('out').textContent='PIVOT '+r.pivot+'\n\nSHOTS  LS RMSE    ML RMSE    LS MAE    ML MAE    ML WINS  LS WINS   MAX LL GAIN\n'+r.records.map(x=>[x.shots,x.lsRMSE.toFixed(7),x.mlRMSE.toFixed(7),x.lsMAE.toFixed(7),x.mlMAE.toFixed(7),x.mlBetter,x.lsBetter,x.largestLLGap.toFixed(7)].map(v=>String(v).padStart(11)).join(' ')).join('\n')+'\n\nESTIMATES '+result.experiments+' · SHOTS '+result.draws+' · CHECKS '+result.checks+' · MAX RESIDUAL '+result.maxResidual}document.getElementById('mode').onchange=draw;draw();</script></html>
