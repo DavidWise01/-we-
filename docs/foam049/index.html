@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-049 | Monte Carlo ranking convergence</title><style>body{background:#101610;color:#aaffaa;font:15px ui-monospace,monospace;padding:clamp(1rem,4vw,3rem);max-width:1060px;margin:auto}select{background:#18251b;color:#aaffaa;border:1px solid #47794f;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>FOAM-049 · Monte Carlo ranking convergence</h1><p>Two candidate shot policies, equal allocation and 70% allocation toward the higher pilot-estimated Fisher reference. Common random numbers and shared posterior phase trajectories are reused as nested inner budgets grow 2→4→8→12, with fixed pilot data. Three modes, two shot budgets, two pilots and six ranking repetitions per pilot. Compare the sample variance of estimated pairwise loss difference, and sign disagreement with the nested 12-trajectory estimate.</p><label>Network <select id="mode"><option>fixed</option><option>local</option><option>shortcut</option></select></label><pre id="out"></pre><p>Important: The 12-trajectory sign is an internal high-budget comparison, NOT ground truth about the optimal policy. The 12-trajectory mismatch is zero by construction; true decision reliability requires an independent, much larger reference. The census measures sampling stability conditional on each pilot and does not assert guaranteed monotonic improvement for every pilot. Numerical simulation only; physical ER=EPR remains HOLD.</p><script src="../foam009/causal-cones.js"></script><script>function qualify(F){
+const C=Math.cos(F.DT),S=Math.sin(F.DT),TAU=2*Math.PI,rows=[];let checks=0,draws=0,trials=0,residual=0,innerDraws=0,seed=20261216>>>0;
+function ok(v){if(!v)throw Error('FOAM-049 assertion failed');checks++}
+function near(x,y){const e=Math.abs(x-y);residual=Math.max(residual,e);ok(e<1e-10)}
+function rnd(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return(seed>>>0)/4294967296}
+const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t));
+function obs(mode,state,pivot,nodes,angle){
+ const out=[];for(const ref of [0,Math.PI/2]){
+ const re=new Float64Array(state.re),im=new Float64Array(state.im),theta=angle+ref,x=re[pivot],y=im[pivot];
+ re[pivot]=x*Math.cos(theta)-y*Math.sin(theta);im[pivot]=x*Math.sin(theta)+y*Math.cos(theta);
+ for(let t=8;t<10;t++){
+ for(let layer=0;layer<4;layer++)for(const [a,b] of F.matching(mode,layer,t,.55,731,8).pairs){
+ const ar=re[a],ai=im[a],br=re[b],bi=im[b];re[a]=C*ar+S*bi;im[a]=C*ai-S*br;re[b]=C*br+S*ai;im[b]=C*bi-S*ar}
+ const p=nodes.map(i=>re[i]*re[i]+im[i]*im[i]);const rest=1-p.reduce((s,v)=>s+v,0);ok(rest>=-1e-10);out.push([...p,Math.max(0,rest)])}}return out}
+function sample(p,n){near(p.reduce((s,v)=>s+v,0),1);const cdf=[],counts=new Int32Array(p.length);let sum=0;for(const v of p){ok(v>=0);sum+=v;cdf.push(sum)}
+ for(let i=0;i<n;i++){const u=rnd();let lo=0,hi=p.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(u<cdf[mid])hi=mid;else lo=mid+1}counts[lo]++;draws++}
+ ok(counts.reduce((s,v)=>s+v,0)===n);return Array.from(counts)}
+function ll(count,coef,theta){let sum=0,c=Math.cos(theta),s=Math.sin(theta);for(let i=0;i<100;i++){if(!count[i])continue;const p=coef[i][0]+coef[i][1]*c+coef[i][2]*s;if(p<=0)return -Infinity;sum+=count[i]*Math.log(p)}return sum}
+function ml(count,coef){const step=TAU/96;let best=-Infinity,j=0;for(let k=0;k<96;k++){const v=ll(count,coef,k*step);if(v>best){best=v;j=k}}
+ let left=(j-1)*step,right=(j+1)*step,x=right-.61803398875*(right-left),y=left+.61803398875*(right-left),fx=ll(count,coef,x),fy=ll(count,coef,y);
+ for(let k=0;k<36;k++){if(fx<fy){left=x;x=y;fx=fy;y=left+.61803398875*(right-left);fy=ll(count,coef,y)}else{right=y;y=x;fy=fx;x=right-.61803398875*(right-left);fx=ll(count,coef,x)}}
+ return ((left+right)/2%TAU+TAU)%TAU}
+function fisher(coef,theta,setting){const c=Math.cos(theta),s=Math.sin(theta);let sum=0;for(let snap=2*setting;snap<2*setting+2;snap++)for(let k=0;k<25;k++){const a=coef[snap*25+k],p=a[0]+a[1]*c+a[2]*s,dp=-a[1]*s+a[2]*c;if(p>1e-14)sum+=dp*dp/p;else ok(Math.abs(dp)<1e-8)}return sum}
+function posterior(count,coef,n){const phase=Array.from({length:n},(_,k)=>TAU*(k+.5)/n),score=phase.map(t=>ll(count,coef,t)),high=Math.max(...score),unnorm=score.map(v=>Math.exp(v-high)),total=unnorm.reduce((a,b)=>a+b,0),weight=unnorm.map(v=>v/total);ok(total>0);near(weight.reduce((a,b)=>a+b,0),1);return {phase,score,weight}}
+
+function allocation(N,share){const remaining=N-400,setting0=Math.round(remaining*share/2),setting1=remaining/2-setting0;const n=[setting0,setting0,setting1,setting1];ok(n.reduce((a,b)=>a+b,0)===remaining);ok(n.every(x=>x>=0));return n}
+
+function choosePosterior(p){let u=rnd(),k=0;while(k<47&&u>p.weight[k]){u-=p.weight[k];k++}return p.phase[k]}
+function categoricalCDF(probs){let sum=0;const cdf=[];for(const p of probs){ok(p>=-1e-12);sum+=Math.max(0,p);cdf.push(sum)}near(sum,1);return cdf}
+function drawUsing(cdf,u){let lo=0,hi=cdf.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(u<cdf[mid])hi=mid;else lo=mid+1}return lo}
+
+
+function variance(xs){const m=xs.reduce((a,b)=>a+b,0)/xs.length;return xs.reduce((a,b)=>a+(b-m)**2,0)/(xs.length-1)}
+function trajectory(pilot,coef,N,post,orientation){
+ const theta=choosePosterior(post),allocs=[allocation(N,.5),allocation(N,orientation===0?.7:.3)];
+ const cdfs=Array.from({length:4},(_,snap)=>categoricalCDF(Array.from({length:25},(_,i)=>{const q=coef[snap*25+i];return q[0]+q[1]*Math.cos(theta)+q[2]*Math.sin(theta)})));
+ const counts=[pilot.slice(),pilot.slice()];
+ for(let snap=0;snap<4;snap++){const longer=Math.max(allocs[0][snap],allocs[1][snap]);for(let j=0;j<longer;j++){
+ const u=rnd();innerDraws++;const k=drawUsing(cdfs[snap],u);if(j<allocs[0][snap])counts[0][snap*25+k]++;if(j<allocs[1][snap])counts[1][snap*25+k]++;
+ }}
+ for(let i=0;i<2;i++)ok(counts[i].reduce((a,b)=>a+b,0)===N);
+ const e0=wrap(ml(counts[0],coef)-theta),e1=wrap(ml(counts[1],coef)-theta);return e1*e1-e0*e0;
+}
+for(const mode of F.MODES){
+ const ex=new F.Experiment({rate:.55,seed:731,interval:8,cutoff:8});ex.step(8);const d=ex.density(mode),rank=Array.from({length:F.N},(_,i)=>i).sort((a,b)=>d[b]-d[a]),pivot=rank[1],nodes=rank.slice(0,24);
+ const tmp=[0,Math.PI/2,Math.PI,3*Math.PI/2].map(t=>obs(mode,ex.states[mode],pivot,nodes,t));
+ const coef=Array.from({length:100},(_,i)=>{const s=Math.floor(i/25),k=i%25,a=tmp[0][s][k],b=tmp[1][s][k],c=tmp[2][s][k],z=tmp[3][s][k];near((a+c)/2,(b+z)/2);return[(a+c)/2,(a-c)/2,(b-z)/2]});
+ const reports=[];
+ for(const N of [2000,8000]){
+   const cases=[],budgets=[2,4,8,12];let repeats=0;
+   for(let pilotNo=0;pilotNo<2;pilotNo++){
+    const theta=TAU*(pilotNo+.41)/5,probs=obs(mode,ex.states[mode],pivot,nodes,theta),pilot=probs.flatMap(p=>sample(p,100)),post=posterior(pilot,coef,48),t=ml(pilot,coef);
+    const info0=fisher(coef,t,0),info1=fisher(coef,t,1),orientation=info0>=info1?0:1;ok(info0>0&&info1>0);
+    const results=budgets.map(()=>[]),signDisagree=[0,0,0,0];let referencePositive=0;
+    for(let rep=0;rep<6;rep++){
+     const diffs=[];let sum=0;
+     for(let j=0;j<12;j++){sum+=trajectory(pilot,coef,N,post,orientation);if(budgets.includes(j+1)){const k=budgets.indexOf(j+1);diffs[k]=sum/(j+1);results[k].push(diffs[k])}}
+     const finalSign=diffs[3]>=0;if(finalSign)referencePositive++;
+     for(let k=0;k<budgets.length;k++)if((diffs[k]>=0)!==finalSign)signDisagree[k]++;
+     repeats++;trials++;
+    }
+    const stats=budgets.map((b,i)=>({innerTrajectories:b,variance:variance(results[i]),mean:results[i].reduce((a,v)=>a+v,0)/results[i].length,signMismatchTo12:signDisagree[i],selectAggressive:results[i].filter(v=>v<0).length}));
+    cases.push({pilot:pilotNo+1,orientation,referencePositive,stats});
+   }
+   reports.push({shots:N,cases,repetitions:repeats,varianceMeans:budgets.map((budget,i)=>({budget,meanVariance:cases.reduce((a,c)=>a+c.stats[i].variance,0)/cases.length,signDisagreements:cases.reduce((a,c)=>a+c.stats[i].signMismatchTo12,0),selectionAggressive:cases.reduce((a,c)=>a+c.stats[i].selectAggressive,0)}))});
+ }
+ rows.push({mode,pivot,reports});
+}
+ok(trials===72);return {checks,draws,innerDraws,trials,maxResidual:residual,rows,innerBudgets:[2,4,8,12],policyPair:['equal','70%-pilot-preferred']}
+}
+const result=qualify(FoamCausality);function draw(){const r=result.rows.find(x=>x.mode===document.getElementById('mode').value);document.getElementById('out').textContent=r.reports.map(q=>'TOTAL SHOTS '+q.shots+'\nINNER TRAJECTORIES     MEAN LOSS-DIFFERENCE VARIANCE   SIGN DISAGREEMENTS / 12\n'+q.varianceMeans.map(v=>[v.budget,v.meanVariance.toExponential(8),v.signDisagreements].map(x=>String(x).padStart(24)).join(' ')).join('\n')+'\nPER-PILOT RESULTS\n'+q.cases.map(c=>'PILOT '+c.pilot+' '+c.stats.map(z=>z.innerTrajectories+':'+z.variance.toExponential(3)).join(', ')).join('\n')).join('\n\n')+'\n\nASSERTIONS '+result.checks+' · INNER DRAWS '+result.innerDraws+' · PILOT SHOTS '+result.draws+' · MAX RESIDUAL '+result.maxResidual}document.getElementById('mode').onchange=draw;draw();</script></html>
