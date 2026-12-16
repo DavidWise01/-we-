@@ -41,6 +41,8 @@ for name,seq in (('constant_negative',[-1]*400),('balanced_alternating',[-1,1]*2
  n=len(seq); s=sum(seq);ss=sum(v*v for v in seq)
  lo,hi=bounds(n,s,ss,F(1,20))
  r=sqrt(2*log(2*n*(n+1)/.05)/n)
- rows.append({'width_comparison':name,'empirical_bernstein_radius':(hi-lo)/2,'hoeffding_azuma_radius':r})
+ samplevar=max(0.,(ss-s*s/n)/(n-1))
+ raw=sqrt(2*samplevar*log(4*n*(n+1)/.05)/n)+14*log(4*n*(n+1)/.05)/(3*(n-1))
+ rows.append({'width_comparison':name,'empirical_bernstein_radius':raw,'clipped_half_width':(hi-lo)/2,'hoeffding_azuma_radius':r})
  checks+=1
 print(json.dumps({'generation':'FOAM-067','assertions_passed':checks,'failed_assertions':0,'parameter_cases':12,'depth':9,'results':rows,'scope':'synthetic IID data only'},indent=2))
