@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-076 · Change-Point Calibration</title><style>body{background:#f9f8f4;color:#1c2730;font:16px/1.65 system-ui,sans-serif;max-width:980px;margin:auto;padding:2rem}h1,h2{color:#194b54}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #c4d1cf;text-align:left;padding:.4rem}pre{background:#e9efec;padding:1rem;overflow:auto}a{color:#156577}</style></head><body><h1>FOAM-076 · Change-Point Calibration</h1><p>Exploratory threshold sweep, not calibrated statistical false-alarm control. 16 seeded trajectories, 1,024 rounds each, exploration floor 0.1, stationary and abrupt-switch deterministic loss pairs.</p><h2>Protocol</h2><p>Compare latest 32 IPW second-moment observations against preceding 96. Alarm when max armwise absolute estimate difference exceeds threshold. On every alarm, reset the active allocation-estimation window to zero observations (neutral p=0.5), while retaining a 128-observation detection buffer. This is deliberately aggressive: repeated alarms can repeatedly empty the active estimator. The buffer is in RAM; a durable immutable ledger was not implemented.</p><h2>Executed numerical qualification</h2><p>262,144 assertions passed, zero failed; 131,072 observations across eight configurations. Checks enforce nonnegative oracle gaps and exploration clipping. Alarm counts and delays are measured, not subject to a calibrated statistical guarantee.</p><table><thead><tr><th>Regime</th><th>Threshold</th><th>Mean dynamic regret</th><th>Mean alarms</th><th>Detected post-change</th><th>Mean detection delay (rounds)</th></tr></thead><tbody><tr><td>stationary</td><td>0.2</td><td>46.7489</td><td>15.5</td><td>—</td><td>—</td></tr><tr><td>stationary</td><td>0.35</td><td>23.4857</td><td>0</td><td>—</td><td>—</td></tr><tr><td>stationary</td><td>0.5</td><td>23.4857</td><td>0</td><td>—</td><td>—</td></tr><tr><td>stationary</td><td>0.7</td><td>23.4857</td><td>0</td><td>—</td><td>—</td></tr><tr><td>abrupt</td><td>0.2</td><td>186.0526</td><td>124.938</td><td>16/16</td><td>8.88</td></tr><tr><td>abrupt</td><td>0.35</td><td>146.4317</td><td>69.25</td><td>16/16</td><td>15.75</td></tr><tr><td>abrupt</td><td>0.5</td><td>148.5709</td><td>36.5</td><td>16/16</td><td>22.88</td></tr><tr><td>abrupt</td><td>0.7</td><td>117.9356</td><td>6.125</td><td>12/16</td><td>36.92</td></tr></tbody></table><h2>Assessment</h2><p>Repeated resetting is counterproductive in these tested settings. Even threshold 0.7 gives mean abrupt-change regret 117.9356, worse than the FOAM-074 fixed 128-window baseline 91.16174 and fixed 32-window baseline 54.44287. Lower thresholds trigger repeated alarms and even higher regret. A single change detector needs cooldown, episode boundaries, and hysteresis. No threshold here has a certified false-positive rate. Mean detection delay excludes undetected trajectories (threshold 0.7 detected only 12/16).</p><h2>Geometry of SELF</h2><pre>{ i : immutable origin
+  [ id : retained observation ledger
+    ( sid : alarm / active memory
+      OLD ---- compare ---- RECENT
+                 |
+               ALARM
+                 |
+          RESET ACTIVE VIEW
+                 |
+            ALLOCATE
+                 |
+              APPEND
+      repeated alarms != improvement
+      refusal = retained
+      external finality = HOLD
+    )
+  ]
+}</pre><p>3 memories · 6 constraints · 9 checks. The next bound must separate detection from reset eligibility.</p><p><a href="../foam075/">FOAM-075 predecessor</a></p></body></html>
