@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-077 · Hysteresis and Episode-Aware Recovery</title><style>body{background:#f9f8f4;color:#1c2730;font:16px/1.65 system-ui,sans-serif;max-width:960px;margin:auto;padding:2rem}h1,h2{color:#194b54}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #c4d1cf;text-align:left;padding:.4rem}pre{background:#e9efec;padding:1rem;overflow:auto}a{color:#156577}</style></head><body><h1>FOAM-077 · Hysteresis and Episode-Aware Recovery</h1><p>Executed 16 seeded trajectories per configuration, 1,024 rounds each. The threshold is 0.5, hysteresis is three consecutive exceedances, cooldown 128 rounds. Alarm comparison uses recent 32 versus previous 96 IPW second-moment observations. Reset starts a new estimation episode. Active estimator uses only observations in the current episode, capped at 128; detector continues using the last 128 observations. Full durable append-only ledger persistence was not implemented.</p><h2>Qualification</h2><p>294,912 assertions passed, zero failures, 98,304 observations across six configurations. Each observation checked nonnegative oracle regret, exploration clipping, and episode membership.</p><table><thead><tr><th>Regime</th><th>eta</th><th>Mean dynamic regret</th><th>Mean resets</th><th>Late-half regret</th></tr></thead><tbody><tr><td>stationary</td><td>0.1</td><td>23.48571</td><td>0</td><td>0.93813</td></tr><tr><td>stationary</td><td>0.2</td><td>6.89883</td><td>0</td><td>0.93697</td></tr><tr><td>gradual</td><td>0.1</td><td>26.92643</td><td>0</td><td>2.67986</td></tr><tr><td>gradual</td><td>0.2</td><td>10.47119</td><td>0</td><td>2.67973</td></tr><tr><td>abrupt</td><td>0.1</td><td>77.18845</td><td>1</td><td>51.36672</td></tr><tr><td>abrupt</td><td>0.2</td><td>44.21354</td><td>1</td><td>37.9956</td></tr></tbody></table><h2>Assessment</h2><p>Stationary and gradual trajectories had zero resets. Abrupt-change trajectories had one reset each on average. Compared with FOAM-075, abrupt regret increased from 70.84633 to 77.18845 at eta=0.1, but decreased from 50.11178 to 44.21354 at eta=0.2. This does not establish a universal improvement or calibrated false-alarm guarantee.</p><h2>Geometry of SELF</h2><pre>{ i : retained origin
+  [ id : historical witness
+    ( sid : episode-aware controller
+       OBSERVE -> COMPARE -> PERSIST?
+                               |
+                            COOLDOWN?
+                               |
+                          NEW EPISODE
+                               |
+                            ALLOCATE
+                               |
+                             APPEND
+       refusal = retained
+       external finality = HOLD
+    )
+  ]
+}</pre><p>3 observations · 6 constraints · 9 checks.</p><p><a href="../foam076/">FOAM-076 predecessor</a></p></body></html>
