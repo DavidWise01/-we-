@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-075 · Change-Point Detection and Adaptive Memory</title><style>body{background:#f9f8f4;color:#1c2730;font:16px/1.65 system-ui,sans-serif;max-width:980px;margin:auto;padding:2rem}h1,h2{color:#194b54}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #c4d1cf;text-align:left;padding:.4rem}pre{background:#e9efec;padding:1rem;overflow:auto}a{color:#156577}</style></head><body><h1>FOAM-075 · Change-Point Detection and Adaptive Memory</h1><p>Append-only conceptual history with a bounded active estimator: recent 32 observations versus preceding 96; threshold 0.5 on the maximum armwise difference of IPW second-moment estimates; 32-round short-window mode on alarm, otherwise 128-round estimation window. The test harness retained only the last 128 entries in RAM, so durable append-only ledger persistence is NOT tested here.</p><h2>Controller</h2><pre>recent = mean(IPW observations[-32:])
+older = mean(IPW observations[-128:-32])
+alarm = max(abs(recent.A - older.A), abs(recent.E - older.E)) &gt; 0.5
+if alarm and not in_short_mode: short_until = t + 32
+active_window = 32 if t &lt;= short_until else 128
+p_t = clip(sqrt(mhatA)/(sqrt(mhatA)+sqrt(mhatE)), eta, 1-eta)
+# zero-estimate fallback: p_t=0.5</pre><p>The alarm threshold is heuristic and not a calibrated false-positive guarantee. Both comparison estimates are inverse-propensity corrected. Assignments are based only on past observations.</p><h2>Executed qualification</h2><p>294,912 assertions passed; zero failures; 98,304 simulated observations; 6 configurations; 16 seeded trajectories each; 1,024 rounds per trajectory. Each observation checked nonnegative oracle regret, probability clipping, and bounded in-memory history. These checks do not validate a formal change-point error rate.</p><table><thead><tr><th>Regime</th><th>eta</th><th>Mean dynamic regret</th><th>Late-half regret</th><th>Mean alarms</th><th>Short-mode fraction</th></tr></thead><tbody><tr><td>stationary</td><td>0.1</td><td>23.48571</td><td>0.93813</td><td>0</td><td>0</td></tr><tr><td>stationary</td><td>0.2</td><td>6.89883</td><td>0.93697</td><td>0</td><td>0</td></tr><tr><td>gradual</td><td>0.1</td><td>26.92643</td><td>2.67986</td><td>0</td><td>0</td></tr><tr><td>gradual</td><td>0.2</td><td>10.47119</td><td>2.67973</td><td>0</td><td>0</td></tr><tr><td>abrupt</td><td>0.1</td><td>70.84633</td><td>45.0246</td><td>1.125</td><td>0.0363</td></tr><tr><td>abrupt</td><td>0.2</td><td>50.11178</td><td>43.89383</td><td>1.188</td><td>0.0383</td></tr></tbody></table><h2>Interpretation</h2><p>Stationary and gradual cases did not trigger the heuristic detector. Abrupt changes triggered around 1.1 alarms per trajectory and reduced regret relative to the 128-round fixed window in FOAM-074, but did not match the 32-round fixed-window baseline. Short-mode occupancy was only about 3.6–3.8%, leaving substantial stale-data exposure. Further work should compare multiple thresholds, persistent reset or quarantine policies, and false-alarm controls.</p><h2>Geometry of SELF</h2><pre>{ i : original witness
+  [ id : immutable observation history
+    ( sid : adaptive estimator
+      OLD WINDOW --- compare --- RECENT WINDOW
+             |                    |
+             +----- ALARM? -------+
+                       |
+                  shorten memory
+                       |
+                  choose allocation
+                       |
+                  append observation
+      origin remains unchanged
+      refusal = retained
+      external finality = HOLD
+    )
+  ]
+}</pre><p>3 memories · 6 transitions · 9 checks.</p><p><a href="../foam074/">Previous FOAM-074</a></p></body></html>
