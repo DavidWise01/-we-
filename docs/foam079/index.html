@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FOAM-079 · Multi-Scale Statistical Memory</title><style>body{background:#faf9f5;color:#1c2730;font:16px/1.65 system-ui,sans-serif;max-width:960px;margin:auto;padding:2rem}h1,h2{color:#194b54}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #c4d1cf;text-align:left;padding:.4rem}pre{background:#e9efec;padding:1rem;overflow:auto}a{color:#156577}</style></head><body><h1>FOAM-079 · Multi-Scale Statistical Memory</h1><p>Three abrupt changes at rounds 256, 512, and 768; four 256-round regimes with arm-loss pairs (0.2,0.8), (0.8,0.2), (0.3,0.7), (0.7,0.3). Candidate windows {16,32,64,128}. The multi-scale policy begins at 16 and accepts successively longer windows when maximum armwise discrepancy from the 16-round estimate is at most 0.16+0.7 sqrt(1/16+1/w). This threshold is heuristic, NOT a confidence-calibrated statistical guarantee.</p><h2>Executed qualification</h2><p>327,680 assertions passed, zero failures, 163,840 observations; ten configurations, 16 seeded trajectories each, 1,024 rounds per trajectory. Checks verify oracle nonnegative regret and exploration clipping.</p><table><thead><tr><th>Floor</th><th>Policy</th><th>Mean dynamic regret</th><th>Mean active window</th></tr></thead><tbody><tr><td>0.1</td><td>Fixed 16</td><td>88.30417</td><td>—</td></tr><tr><td>0.1</td><td>Fixed 32</td><td>79.73074</td><td>—</td></tr><tr><td>0.1</td><td>Fixed 64</td><td>103.61626</td><td>—</td></tr><tr><td>0.1</td><td>Fixed 128</td><td>167.74757</td><td>—</td></tr><tr><td>0.1</td><td>Multi-scale</td><td>122.74571</td><td>109.05</td></tr><tr><td>0.2</td><td>Fixed 16</td><td>42.26705</td><td>—</td></tr><tr><td>0.2</td><td>Fixed 32</td><td>51.60844</td><td>—</td></tr><tr><td>0.2</td><td>Fixed 64</td><td>80.88348</td><td>—</td></tr><tr><td>0.2</td><td>Fixed 128</td><td>147.034</td><td>—</td></tr><tr><td>0.2</td><td>Multi-scale</td><td>101.9554</td><td>109.06</td></tr></tbody></table><h2>Selection census</h2><p>At floor 0.1, the multi-scale policy selected window 16 in 571 rounds, 32 in 1,091, 64 in 2,215, and 128 in 12,507 of 16,384 decisions. At floor 0.2 the corresponding counts were 564, 1,087, 2,230, and 12,503. Longer windows dominated despite repeated changes.</p><h2>Assessment</h2><p>The heuristic multi-scale policy did not beat the best fixed-window policy at either floor. Its threshold permitted stale long-window estimates. Formal false-alarm coverage, time-uniform confidence sequences, durable append-only ledger persistence, and live Pages deployment remain unverified. A generated conceptual FOAM infographic contains unverified illustrative numbers and should not be treated as the execution record.</p><h2>Geometry of SELF</h2><pre>{ i : original history
+  [ id : concurrent memory scales
+    ( sid : active statistical geometry
+       W16 --- W32 --- W64 --- W128
+         \       |       |       /
+          compare estimates
+                 |
+            choose scale
+                 |
+              allocate
+                 |
+              observe
+       origin remains retained
+       refusal = retained
+       external finality = HOLD
+    )
+  ]
+}</pre><p><a href="../foam078/">FOAM-078 predecessor</a></p></body></html>
